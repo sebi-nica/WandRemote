@@ -61,17 +61,22 @@ import com.example.wandremote.ui.screens.pointer.layout.centerPx
 import com.example.wandremote.ui.screens.pointer.layout.converted
 import com.example.wandremote.ui.screens.pointer.layout.kind
 import com.example.wandremote.ui.screens.pointer.layout.params
+import com.example.wandremote.ui.screens.pointer.layout.snapped
 import com.example.wandremote.ui.screens.pointer.layout.translatedPx
 import com.example.wandremote.ui.screens.pointer.layout.withParams
 import com.example.wandremote.ui.screens.pointer.layout.withRadius
 import kotlin.math.roundToInt
+
+/** How close (to a line-up or an edge) a dragged control must come to snap. */
+private val SNAP_DISTANCE = 10.dp
 
 /** Controls the user may not hide: without the movement toggle the cursor could never be switched on. */
 private val CANNOT_HIDE = setOf(ControlId.MOVE_TOGGLE)
 
 /**
  * In-place editor for the Pointer layout: the real controls are drawn exactly as on the Pointer screen.
- * Drag a control to move it, tap one to select it; the panel (top or bottom, away from the selection) changes its
+ * Drag a control to move it (it snaps into line with other controls' centers, the middle of the screen and the
+ * screen edges), tap one to select it; the panel (top or bottom, away from the selection) changes its
  * shape and size, hides it, brings hidden controls back, flips the whole layout, resets it, cancels or saves.
  *
  * [onDone] gets the new layout, or null when it equals the default layout (so the default keeps adapting to the
@@ -84,9 +89,12 @@ internal fun PointerLayoutEditor(
     degreesPerNotch: Float,
     onDone: (layout: PointerLayout?, flipped: Boolean) -> Unit,
     onCancel: () -> Unit,
+    /** Light feedback when a control is picked up or snaps into line. */
+    onHaptic: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var draft by remember { mutableStateOf(initial) }
+    var guides by remember { mutableStateOf<Pair<Float?, Float?>>(null to null) }
     var flipped by remember { mutableStateOf(initialFlipped) }
     var selected by remember { mutableStateOf<ControlId?>(null) }
     val drawing = rememberControlDrawing()
@@ -112,12 +120,29 @@ internal fun PointerLayoutEditor(
                         selected = hit
                         if (hit == null) return@awaitEachGesture
                         draft = draft.toFront(hit)
+                        onHaptic()
                         down.consume()
-                        drag(down.id) { change ->
-                            val spec = draft[hit] ?: return@drag
-                            val d = change.positionChange()
-                            draft = draft.replaced(spec.copy(shape = spec.shape.translatedPx(d.x, d.y, cw, ch)))
-                            change.consume()
+                        val snapPx = SNAP_DISTANCE.toPx()
+                        // The finger moves the unsnapped shape; what's shown is that shape snapped, so a snap
+                        // never sticks: drag further than the threshold and the control lets go.
+                        var raw = draft[hit]?.shape ?: return@awaitEachGesture
+                        try {
+                            drag(down.id) { change ->
+                                val spec = draft[hit] ?: return@drag
+                                val d = change.positionChange()
+                                raw = raw.translatedPx(d.x, d.y, cw, ch)
+                                val others = draft.visibleControls.filter { it.id != hit }.map { it.shape }
+                                val snap = raw.snapped(others, cw, ch, snapPx)
+                                val g = snap.guideX to snap.guideY
+                                val newLine = (g.first != null && g.first != guides.first) ||
+                                    (g.second != null && g.second != guides.second)
+                                if (newLine) onHaptic() // one tick each time it clicks into a line
+                                guides = g
+                                draft = draft.replaced(spec.copy(shape = snap.shape))
+                                change.consume()
+                            }
+                        } finally {
+                            guides = null to null
                         }
                     }
                 },
@@ -131,6 +156,7 @@ internal fun PointerLayoutEditor(
                 degreesPerNotch = degreesPerNotch,
             )
             selected?.let { id -> draft[id]?.let { drawSelection(it.shape, scheme.primary) } }
+            drawGuides(guides, scheme.tertiary)
         }
 
         // The panel goes to the half of the screen the selected control is NOT in.
@@ -261,6 +287,14 @@ private fun ControlEditor(
         }
     }
     Text("Sizes are a percentage of the screen width.", style = MaterialTheme.typography.labelSmall, color = muted)
+}
+
+/** Snap guide lines across the whole area (x = vertical line, y = horizontal line). */
+private fun DrawScope.drawGuides(guides: Pair<Float?, Float?>, color: Color) {
+    val stroke = 1.5.dp.toPx()
+    val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+    guides.first?.let { x -> drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke, pathEffect = dash) }
+    guides.second?.let { y -> drawLine(color, Offset(0f, y), Offset(size.width, y), stroke, pathEffect = dash) }
 }
 
 /** Dashed outline just outside [shape], marking the selected control. */

@@ -41,6 +41,7 @@ fun ViewerWindow(state: AppState) {
     Window(
         onCloseRequest = { state.viewerOpen = false },
         title = "WandRemote 3D",
+        icon = com.example.wandremote.desktop.ui.WandIconPainter,
         state = rememberWindowState(size = DpSize(640.dp, 680.dp)),
     ) {
         WandRemoteTheme {

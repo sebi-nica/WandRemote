@@ -35,6 +35,7 @@ fun LaserOverlay(state: AppState) {
         onCloseRequest = { state.laserVisible = false },
         state = windowState,
         title = "WandRemote laser",
+        icon = com.example.wandremote.desktop.ui.WandIconPainter,
         undecorated = true,
         transparent = true,
         alwaysOnTop = true,

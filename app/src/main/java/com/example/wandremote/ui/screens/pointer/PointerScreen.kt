@@ -1,7 +1,10 @@
 package com.example.wandremote.ui.screens.pointer
 
 import android.view.KeyEvent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.wandremote.WandViewModel
@@ -38,12 +42,19 @@ import com.example.wandremote.shared.RemoteKey
 import com.example.wandremote.shared.RemoteMode
 import com.example.wandremote.ui.screens.pointer.layout.ControlId
 import com.example.wandremote.ui.screens.pointer.layout.DefaultLayouts
+import com.example.wandremote.ui.screens.pointer.layout.freeSpot
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private val EDGE_PADDING = 12.dp
 
-/** Fraction of the content width the status text may use. */
+/** Fraction of the content width the status text may use, and the room it needs at that width. */
 private const val STATUS_WIDTH_FRACTION = 0.9f
+private val STATUS_WIDE_HEIGHT = 52.dp
+
+/** Narrower, taller block for the status text when no full-width strip is free. */
+private const val STATUS_NARROW_FRACTION = 0.55f
+private val STATUS_NARROW_HEIGHT = 84.dp
 
 private fun keyFor(id: ControlId): RemoteKey? = when (id) {
     ControlId.ARROW_LEFT -> RemoteKey.LEFT
@@ -209,6 +220,7 @@ fun PointerScreen(vm: WandViewModel) {
                     vm.setEditingLayout(false)
                 },
                 onCancel = { vm.setEditingLayout(false) },
+                onHaptic = { haptics.tick(view) },
             )
             return@BoxWithConstraints
         }
@@ -230,8 +242,33 @@ fun PointerScreen(vm: WandViewModel) {
             onKnobNotch = { onKnobNotch() },
         )
 
-        // Status text along the top (the layout keeps its controls clear of this strip).
-        Column(Modifier.align(Alignment.TopStart).width(maxWidth * STATUS_WIDTH_FRACTION)) {
+        // Status text: in the first free spot from the top (a custom layout may use the top strip). If the buttons
+        // leave no room anywhere, it goes on top of them at the top, on a translucent backing so it stays readable.
+        val statusSpot = remember(layout, wPx, hPx) {
+            with(density) {
+                layout.freeSpot(
+                    sizes = listOf(
+                        wPx * STATUS_WIDTH_FRACTION to STATUS_WIDE_HEIGHT.toPx(),
+                        wPx * STATUS_NARROW_FRACTION to STATUS_NARROW_HEIGHT.toPx(),
+                    ),
+                    w = wPx,
+                    h = hPx,
+                    rowStepPx = 8.dp.toPx(),
+                )
+            }
+        }
+        val statusModifier = if (statusSpot != null) {
+            Modifier
+                .offset { IntOffset(statusSpot.left.roundToInt(), statusSpot.top.roundToInt()) }
+                .width(with(density) { (statusSpot.right - statusSpot.left).toDp() })
+        } else {
+            Modifier
+                .align(Alignment.TopStart)
+                .width(maxWidth * STATUS_WIDTH_FRACTION)
+                .background(scheme.surface.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                .padding(4.dp)
+        }
+        Column(statusModifier) {
             Text(
                 if (movementOn) "Movement ON" else "Movement OFF",
                 style = MaterialTheme.typography.titleMedium,
