@@ -21,7 +21,11 @@ interface OrbitOutput {
  * [IDLE_RELEASE_NANOS] without significant motion. Zoom becomes wheel notches (zoom in = wheel up).
  * All methods are synchronized: orientation arrives on the UDP thread, [poll] on a timer thread.
  */
-class BlenderOrbit(private val out: OrbitOutput) {
+class BlenderOrbit(
+    private val out: OrbitOutput,
+    /** Multiplier on [PIXELS_PER_DEGREE], read on every update so it can change live. */
+    private val orbitSpeed: () -> Double = { 1.0 },
+) {
     private var prev: DoubleArray? = null
     private var accX = 0.0
     private var accY = 0.0
@@ -52,8 +56,9 @@ class BlenderOrbit(private val out: OrbitOutput) {
             middleDown = true
         }
         lastMoveNanos = nowNanos
-        accX += ry * PIXELS_PER_DEGREE
-        accY += rx * PIXELS_PER_DEGREE
+        val pixelsPerDegree = PIXELS_PER_DEGREE * orbitSpeed().takeIf { it.isFinite() && it > 0 }.let { it ?: 1.0 }
+        accX += ry * pixelsPerDegree
+        accY += rx * pixelsPerDegree
         val ix = (accX + ROUNDING_SLACK * Math.signum(accX)).toInt()
         val iy = (accY + ROUNDING_SLACK * Math.signum(accY)).toInt()
         if (ix != 0 || iy != 0) {

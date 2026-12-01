@@ -1,5 +1,8 @@
 package com.example.wandremote
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -11,27 +14,36 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.delay
 import com.example.wandremote.navigation.ModeDestination
 import com.example.wandremote.navigation.Routes
 import com.example.wandremote.network.ConnectionState
 import com.example.wandremote.network.companionConnected
+import com.example.wandremote.network.isHealthy
 import com.example.wandremote.ui.components.ConnectionStatusChip
 import com.example.wandremote.ui.screens.calibration.CalibrationScreen
 import com.example.wandremote.ui.screens.connect.ConnectScreen
@@ -54,6 +66,30 @@ fun WandRemoteApp() {
     val showBars = route != null && route != Routes.CONNECT
     var menuOpen by remember { mutableStateOf(false) }
     val editingLayout by vm.editingLayout.collectAsState()
+
+    // While a remote screen is open and connected, the phone must not lock in the middle of a presentation.
+    val view = LocalView.current
+    val keepAwake = isMode && connection !is ConnectionState.Disconnected
+    DisposableEffect(keepAwake) {
+        view.keepScreenOn = keepAwake
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // Connection lost while on a remote screen: a double buzz (the banner below says what happened). The short
+    // delay skips deliberate disconnects, which leave the remote screens right away and cancel this effect.
+    val healthy = connection.isHealthy
+    var hadConnection by remember { mutableStateOf(false) }
+    LaunchedEffect(healthy, isMode) {
+        if (healthy) {
+            hadConnection = true
+            return@LaunchedEffect
+        }
+        if (!isMode || !hadConnection) return@LaunchedEffect
+        delay(300)
+        vm.haptics.pulse(90)
+        delay(180)
+        vm.haptics.pulse(90)
+    }
 
     val pairing by vm.pendingPairing.collectAsState()
     LaunchedEffect(pairing) {
@@ -145,25 +181,58 @@ fun WandRemoteApp() {
             }
         },
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.CONNECT,
-            modifier = Modifier.padding(padding),
-        ) {
-            composable(Routes.CONNECT) {
-                ConnectScreen(vm = vm, onConnect = { name, host, port ->
-                    vm.connect(name, host, port)
-                    navController.navigate(Routes.POINTER) {
-                        popUpTo(Routes.CONNECT) { inclusive = true }
+        Column(Modifier.padding(padding)) {
+            if (isMode && !healthy) {
+                ConnectionLostBanner(connection, onReconnect = {
+                    navController.navigate(Routes.CONNECT) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
                     }
                 })
             }
-            composable(Routes.POINTER) { PointerScreen(vm) }
-            composable(Routes.CONFIG) { ConfigScreen(vm) }
-            composable(Routes.THREE_D) { ThreeDScreen(vm) }
-            composable(Routes.CALIBRATION) { CalibrationScreen(vm) }
-            composable(Routes.SETTINGS) { SettingsScreen(vm) }
-            composable(Routes.DEBUG) { SensorDebugScreen(vm) }
+            NavHost(
+                navController = navController,
+                startDestination = Routes.CONNECT,
+                modifier = Modifier.weight(1f),
+            ) {
+                composable(Routes.CONNECT) {
+                    ConnectScreen(vm = vm, onConnect = { name, host, port ->
+                        vm.connect(name, host, port)
+                        navController.navigate(Routes.POINTER) {
+                            popUpTo(Routes.CONNECT) { inclusive = true }
+                        }
+                    })
+                }
+                composable(Routes.POINTER) { PointerScreen(vm) }
+                composable(Routes.CONFIG) { ConfigScreen(vm) }
+                composable(Routes.THREE_D) { ThreeDScreen(vm) }
+                composable(Routes.CALIBRATION) { CalibrationScreen(vm) }
+                composable(Routes.SETTINGS) { SettingsScreen(vm) }
+                composable(Routes.DEBUG) { SensorDebugScreen(vm) }
+            }
+        }
+    }
+}
+
+/** Shown above the remote screens while the connection is down or the PC stopped answering. */
+@Composable
+private fun ConnectionLostBanner(state: ConnectionState, onReconnect: () -> Unit) {
+    val text = when (state) {
+        ConnectionState.Disconnected -> "Not connected."
+        is ConnectionState.ConnectedLink -> "The PC app isn't answering over Bluetooth. Is it still running?"
+        else -> "The PC isn't answering. Is the PC app running, and are both on the same network?"
+    }
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            if (state == ConnectionState.Disconnected) {
+                TextButton(onClick = onReconnect) { Text("Connect") }
+            }
         }
     }
 }

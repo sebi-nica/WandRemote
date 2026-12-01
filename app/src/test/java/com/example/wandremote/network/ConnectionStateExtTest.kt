@@ -54,4 +54,17 @@ class ConnectionStateExtTest {
         assertEquals(wifi, mergeConnectionState(wifi, null, null))
         assertEquals(ConnectionState.Disconnected, mergeConnectionState(ConnectionState.Disconnected, null, null))
     }
+
+    @Test
+    fun isHealthy_falseOnlyWhenOfflineOrNotAnswering() {
+        val none = ConnectionState.Connected.LATENCY_NONE
+        val pending = ConnectionState.Connected.LATENCY_PENDING
+        assertEquals(false, ConnectionState.Disconnected.isHealthy)
+        assertEquals(true, ConnectionState.ConnectedBluetooth("PC").isHealthy)
+        assertEquals(true, ConnectionState.Connected("h", 1, pending).isHealthy)
+        assertEquals(true, ConnectionState.Connected("h", 1, 12).isHealthy)
+        assertEquals(false, ConnectionState.Connected("h", 1, none).isHealthy)
+        assertEquals(true, ConnectionState.ConnectedLink("PC", pending).isHealthy)
+        assertEquals(false, ConnectionState.ConnectedLink("PC", none).isHealthy)
+    }
 }

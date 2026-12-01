@@ -112,4 +112,18 @@ class BlenderOrbitTest {
         orbit.onZoom(-2.5f)
         assertEquals(1, out.wheel) // -1 + 2 (0.2 left over)
     }
+
+    @Test
+    fun orbitSpeedScalesPixelsPerDegree() {
+        val out = Fake()
+        var speed = 2.0
+        val orbit = BlenderOrbit(out) { speed }
+        orbit.feed(aboutY(0.0), 0)
+        orbit.feed(aboutY(1.0), 10_000_000)
+        orbit.feed(aboutY(2.0), 20_000_000)
+        assertEquals(32, out.dx, "2 degrees at 16 px/degree")
+        speed = 0.5
+        orbit.feed(aboutY(4.0), 30_000_000)
+        assertEquals(32 + 8, out.dx, "2 more degrees at 4 px/degree")
+    }
 }

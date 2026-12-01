@@ -20,7 +20,7 @@ import com.example.wandremote.desktop.ui.viewer.ViewerWindow
 import com.example.wandremote.desktop.ui.theme.WandRemoteTheme
 
 fun main() = application {
-    val state = remember { AppState() }
+    val state = remember { AppState(AppState.defaultPrefs()) }
     var windowVisible by remember { mutableStateOf(!state.startMinimized) }
 
     val server = remember { Server(state) }

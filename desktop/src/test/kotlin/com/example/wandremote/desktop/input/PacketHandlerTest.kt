@@ -54,4 +54,13 @@ class PacketHandlerTest {
         assertEquals(listOf("press LEFT", "release LEFT"), input.log)
         h.reset()
     }
+
+    @Test
+    fun speedSettingsAreClamped() {
+        val state = AppState()
+        state.zoomSpeed = 10f
+        assertEquals(3f, state.zoomSpeed)
+        state.orbitSpeed = 0.01f
+        assertEquals(0.25f, state.orbitSpeed)
+    }
 }

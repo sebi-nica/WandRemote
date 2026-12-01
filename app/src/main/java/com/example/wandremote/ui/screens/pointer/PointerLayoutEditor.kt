@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -26,11 +29,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +64,7 @@ import com.example.wandremote.ui.screens.pointer.layout.ShapeKind
 import com.example.wandremote.ui.screens.pointer.layout.centerPx
 import com.example.wandremote.ui.screens.pointer.layout.converted
 import com.example.wandremote.ui.screens.pointer.layout.kind
+import com.example.wandremote.ui.screens.pointer.layout.overlappingIds
 import com.example.wandremote.ui.screens.pointer.layout.params
 import com.example.wandremote.ui.screens.pointer.layout.snapped
 import com.example.wandremote.ui.screens.pointer.layout.translatedPx
@@ -69,6 +74,9 @@ import kotlin.math.roundToInt
 
 /** How close (to a line-up or an edge) a dragged control must come to snap. */
 private val SNAP_DISTANCE = 10.dp
+
+/** Undo steps kept. */
+private const val MAX_UNDO = 50
 
 /** Controls the user may not hide: without the movement toggle the cursor could never be switched on. */
 private val CANNOT_HIDE = setOf(ControlId.MOVE_TOGGLE)
@@ -97,6 +105,25 @@ internal fun PointerLayoutEditor(
     var guides by remember { mutableStateOf<Pair<Float?, Float?>>(null to null) }
     var flipped by remember { mutableStateOf(initialFlipped) }
     var selected by remember { mutableStateOf<ControlId?>(null) }
+
+    // Undo history: the state before each change. Changes with the same key in a row (one slider being dragged,
+    // one finger drag) are a single step; a null key is always its own step.
+    val history = remember { mutableStateListOf<Pair<PointerLayout, Boolean>>() }
+    var lastKey by remember { mutableStateOf<Any?>(null) }
+    fun record(key: Any?) {
+        if (key != null && key == lastKey) return
+        history.add(draft to flipped)
+        if (history.size > MAX_UNDO) history.removeAt(0)
+        lastKey = key ?: Any()
+    }
+    fun undo() {
+        val (layout, wasFlipped) = history.removeAt(history.lastIndex)
+        draft = layout
+        flipped = wasFlipped
+        lastKey = null
+        if (selected?.let { layout[it]?.visible } != true) selected = null
+    }
+
     val drawing = rememberControlDrawing()
     val scheme = MaterialTheme.colorScheme
 
@@ -107,6 +134,7 @@ internal fun PointerLayoutEditor(
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
         val aspect = h / w
+        val overlapping = remember(draft, w, h) { draft.overlappingIds(w, h) }
 
         Canvas(
             Modifier
@@ -126,8 +154,10 @@ internal fun PointerLayoutEditor(
                         // The finger moves the unsnapped shape; what's shown is that shape snapped, so a snap
                         // never sticks: drag further than the threshold and the control lets go.
                         var raw = draft[hit]?.shape ?: return@awaitEachGesture
+                        val dragKey = Any()
                         try {
                             drag(down.id) { change ->
+                                record(dragKey)
                                 val spec = draft[hit] ?: return@drag
                                 val d = change.positionChange()
                                 raw = raw.translatedPx(d.x, d.y, cw, ch)
@@ -147,6 +177,7 @@ internal fun PointerLayoutEditor(
                     }
                 },
         ) {
+            for (id in overlapping) draft[id]?.let { drawSelection(it.shape, scheme.error) }
             drawLayout(
                 draft,
                 drawing,
@@ -174,14 +205,19 @@ internal fun PointerLayoutEditor(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(onClick = {
+                    IconButton(onClick = {
+                        record(null)
                         draft = draft.mirrored()
                         flipped = !flipped
-                    }) { Text("Flip") }
-                    TextButton(onClick = {
+                    }) { Icon(Icons.Default.Flip, contentDescription = "Flip layout") }
+                    IconButton(onClick = {
+                        record(null)
                         draft = DefaultLayouts.forScreen(aspect, flipped)
                         selected = null
-                    }) { Text("Reset") }
+                    }) { Icon(Icons.Default.RestartAlt, contentDescription = "Reset to default") }
+                    IconButton(onClick = ::undo, enabled = history.isNotEmpty()) {
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                    }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onCancel) { Text("Cancel") }
                     Button(onClick = {
@@ -196,6 +232,7 @@ internal fun PointerLayoutEditor(
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
+                    OverlapNote(overlapping.isNotEmpty())
                     val hidden = draft.controls.filter { !it.visible }
                     if (hidden.isNotEmpty()) {
                         Text("Hidden buttons (tap to show):", style = MaterialTheme.typography.labelMedium)
@@ -206,6 +243,7 @@ internal fun PointerLayoutEditor(
                             for (spec in hidden) {
                                 AssistChip(
                                     onClick = {
+                                        record(null)
                                         draft = draft.replaced(spec.copy(visible = true)).toFront(spec.id)
                                         selected = spec.id
                                     },
@@ -220,16 +258,32 @@ internal fun PointerLayoutEditor(
                         spec = selectedSpec,
                         w = w,
                         h = h,
-                        onChange = { draft = draft.replaced(it) },
+                        onChange = { spec, key ->
+                            record(key)
+                            draft = draft.replaced(spec)
+                        },
+                        onStepEnd = { lastKey = null },
                         onHide = {
+                            record(null)
                             draft = draft.replaced(selectedSpec.copy(visible = false))
                             selected = null
                         },
                     )
+                    OverlapNote(selectedSpec.id in overlapping)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun OverlapNote(show: Boolean) {
+    if (!show) return
+    Text(
+        "Red outline: these buttons overlap. Where they do, only the one on top reacts.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.error,
+    )
 }
 
 /** Shape picker, size sliders and Hide for one control. */
@@ -238,11 +292,14 @@ private fun ControlEditor(
     spec: ControlSpec,
     w: Float,
     h: Float,
-    onChange: (ControlSpec) -> Unit,
+    /** The changed control, and an undo key (same key = same undo step; null = a step of its own). */
+    onChange: (ControlSpec, Any?) -> Unit,
+    /** A slider was let go: its next drag is a new undo step. */
+    onStepEnd: () -> Unit,
     onHide: () -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    fun set(shape: ControlShape) = onChange(spec.copy(shape = shape))
+    fun set(shape: ControlShape, key: Any? = null) = onChange(spec.copy(shape = shape), key)
     fun pct(v: Float) = "${(v * 100).roundToInt()}%"
     fun deg(v: Float) = "${v.roundToInt()}°"
 
@@ -271,19 +328,19 @@ private fun ControlEditor(
 
     when (val s = spec.shape) {
         is ControlShape.Circle ->
-            LabeledSlider("Size", s.r, { set(s.withRadius(it)) }, valueRange = EditLimits.CIRCLE_RADIUS, valueText = ::pct)
+            LabeledSlider("Size", s.r, { set(s.withRadius(it), "${spec.id}/Size") }, valueRange = EditLimits.CIRCLE_RADIUS, valueText = ::pct, onValueChangeFinished = onStepEnd)
         is ControlShape.RoundRect -> {
             val p = s.params(w, h)
-            LabeledSlider("Width", p.width, { set(s.withParams(p.copy(width = it), w, h)) }, valueRange = EditLimits.RECT_SIDE, valueText = ::pct)
-            LabeledSlider("Height", p.height, { set(s.withParams(p.copy(height = it), w, h)) }, valueRange = EditLimits.RECT_SIDE, valueText = ::pct)
-            LabeledSlider("Roundness", p.roundness, { set(s.withParams(p.copy(roundness = it), w, h)) }, valueText = ::pct)
+            LabeledSlider("Width", p.width, { set(s.withParams(p.copy(width = it), w, h), "${spec.id}/Width") }, valueRange = EditLimits.RECT_SIDE, valueText = ::pct, onValueChangeFinished = onStepEnd)
+            LabeledSlider("Height", p.height, { set(s.withParams(p.copy(height = it), w, h), "${spec.id}/Height") }, valueRange = EditLimits.RECT_SIDE, valueText = ::pct, onValueChangeFinished = onStepEnd)
+            LabeledSlider("Roundness", p.roundness, { set(s.withParams(p.copy(roundness = it), w, h), "${spec.id}/Roundness") }, valueText = ::pct, onValueChangeFinished = onStepEnd)
         }
         is ControlShape.RingSector -> {
             val p = s.params()
-            LabeledSlider("Depth", p.thickness, { set(s.withParams(p.copy(thickness = it), w, h)) }, valueRange = EditLimits.SLICE_THICKNESS, valueText = ::pct)
-            LabeledSlider("Length", p.sweepDeg, { set(s.withParams(p.copy(sweepDeg = it), w, h)) }, valueRange = EditLimits.SLICE_SWEEP, valueText = ::deg)
-            LabeledSlider("Curve radius", p.radius, { set(s.withParams(p.copy(radius = it), w, h)) }, valueRange = EditLimits.SLICE_RADIUS, valueText = ::pct)
-            LabeledSlider("Rotation", p.rotationDeg, { set(s.withParams(p.copy(rotationDeg = it), w, h)) }, valueRange = 0f..360f, valueText = ::deg)
+            LabeledSlider("Depth", p.thickness, { set(s.withParams(p.copy(thickness = it), w, h), "${spec.id}/Depth") }, valueRange = EditLimits.SLICE_THICKNESS, valueText = ::pct, onValueChangeFinished = onStepEnd)
+            LabeledSlider("Length", p.sweepDeg, { set(s.withParams(p.copy(sweepDeg = it), w, h), "${spec.id}/Length") }, valueRange = EditLimits.SLICE_SWEEP, valueText = ::deg, onValueChangeFinished = onStepEnd)
+            LabeledSlider("Curve radius", p.radius, { set(s.withParams(p.copy(radius = it), w, h), "${spec.id}/Curve radius") }, valueRange = EditLimits.SLICE_RADIUS, valueText = ::pct, onValueChangeFinished = onStepEnd)
+            LabeledSlider("Rotation", p.rotationDeg, { set(s.withParams(p.copy(rotationDeg = it), w, h), "${spec.id}/Rotation") }, valueRange = 0f..360f, valueText = ::deg, onValueChangeFinished = onStepEnd)
         }
     }
     Text("Sizes are a percentage of the screen width.", style = MaterialTheme.typography.labelSmall, color = muted)

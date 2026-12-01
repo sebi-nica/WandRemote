@@ -30,6 +30,8 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -175,6 +177,31 @@ private fun SettingsSection(state: AppState) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PortField("UDP port", Protocol.DEFAULT_UDP_PORT)
         PortField("Discovery port", Protocol.DISCOVERY_PORT)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("3D mode", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton(onClick = { state.orbitSpeed = 1f; state.zoomSpeed = 1f }) { Text("Reset") }
+    }
+    SpeedSlider("Blender orbit speed", state.orbitSpeed) { state.orbitSpeed = it }
+    SpeedSlider("Zoom speed", state.zoomSpeed) { state.zoomSpeed = it }
+    Text(
+        "Orbit speed: how far Blender's view turns per degree you turn the phone.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun SpeedSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(160.dp))
+        Slider(
+            value = value,
+            onValueChange = { onChange((Math.round(it * 20f) / 20f)) },
+            valueRange = AppState.MIN_SPEED..AppState.MAX_SPEED,
+            modifier = Modifier.weight(1f),
+        )
+        Text(String.format("%.2f", value).trimEnd('0').trimEnd('.') + "×", Modifier.width(56.dp))
     }
 }
 

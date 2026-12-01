@@ -37,3 +37,15 @@ fun mergeConnectionState(udp: ConnectionState, hidDevice: String?, link: Bluetoo
         link != null -> ConnectionState.ConnectedLink(link.deviceName, link.latencyMs)
         else -> udp
     }
+
+/**
+ * True while the connection works: any HID connection, or a companion connection whose PC still answers pings
+ * (including the moment before the first answer). False when offline or the PC stopped answering.
+ */
+val ConnectionState.isHealthy: Boolean
+    get() = when (this) {
+        ConnectionState.Disconnected -> false
+        is ConnectionState.ConnectedBluetooth -> true
+        is ConnectionState.Connected -> latencyMs != ConnectionState.Connected.LATENCY_NONE
+        is ConnectionState.ConnectedLink -> latencyMs >= 0
+    }

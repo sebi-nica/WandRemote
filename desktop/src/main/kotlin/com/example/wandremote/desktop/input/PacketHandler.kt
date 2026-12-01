@@ -61,7 +61,7 @@ class PacketHandler(
         }
         override fun moveBy(dx: Int, dy: Int) = input.moveBy(dx, dy)
         override fun wheel(notches: Int) = input.scroll(notches.toFloat())
-    })
+    }, orbitSpeed = { state.orbitSpeed.toDouble() })
     private val orbitTimer: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "wand-orbit").apply { isDaemon = true } }
             .also { it.scheduleAtFixedRate({ runCatching { orbit.poll(System.nanoTime()) } }, 50, 50, TimeUnit.MILLISECONDS) }
@@ -128,9 +128,9 @@ class PacketHandler(
             }
             is Packet.Zoom -> if (threeD) {
                 if (blenderActive()) {
-                    orbit.onZoom(packet.amount)
+                    orbit.onZoom(packet.amount * state.zoomSpeed)
                 } else if (!packet.amount.isNaN()) {
-                    val factor = ZOOM_PER_STEP.pow(packet.amount.coerceIn(-50f, 50f))
+                    val factor = ZOOM_PER_STEP.pow((packet.amount * state.zoomSpeed).coerceIn(-50f, 50f))
                     ui { state.zoom = (state.zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
                 }
             }

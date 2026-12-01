@@ -104,3 +104,42 @@ fun ControlShape.snapped(others: List<ControlShape>, w: Float, h: Float, thresho
     val moved = translatedPx(sx?.first ?: 0f, sy?.first ?: 0f, w, h)
     return Snap(moved, sx?.second, sy?.second)
 }
+
+/**
+ * Ids of visible controls that overlap another visible control (the topmost one would take touches there).
+ * Checked on a grid of [stepPx] inside each pair's common bounding box, so overlaps thinner than that may be missed.
+ */
+fun PointerLayout.overlappingIds(w: Float, h: Float, stepPx: Float = 4f): Set<ControlId> {
+    val visible = visibleControls
+    val bounds = visible.map { it.shape.boundsPx(w, h) }
+    val result = HashSet<ControlId>()
+    for (i in visible.indices) {
+        for (j in i + 1 until visible.size) {
+            val a = bounds[i]
+            val b = bounds[j]
+            val l = maxOf(a.left, b.left)
+            val t = maxOf(a.top, b.top)
+            val r = minOf(a.right, b.right)
+            val btm = minOf(a.bottom, b.bottom)
+            if (l > r || t > btm) continue
+            var hit = false
+            var y = t
+            while (!hit && y <= btm) {
+                var x = l
+                while (x <= r) {
+                    if (visible[i].shape.contains(x, y, w, h) && visible[j].shape.contains(x, y, w, h)) {
+                        hit = true
+                        break
+                    }
+                    x += stepPx
+                }
+                y += stepPx
+            }
+            if (hit) {
+                result += visible[i].id
+                result += visible[j].id
+            }
+        }
+    }
+    return result
+}

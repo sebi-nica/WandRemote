@@ -85,4 +85,26 @@ class LayoutSpaceTest {
         assertNull(snap.guideX)
         assertNull(snap.guideY)
     }
+
+    @Test
+    fun defaultLayoutHasNoOverlaps() {
+        for (aspect in listOf(1.6f, 1.85f, 2.05f)) {
+            for (flipped in listOf(false, true)) {
+                assertEquals(emptySet<ControlId>(), DefaultLayouts.forScreen(aspect, flipped).overlappingIds(w, w * aspect))
+            }
+        }
+    }
+
+    @Test
+    fun overlappingIdsFindsBothControlsOfAnOverlap() {
+        val layout = PointerLayout(
+            listOf(
+                ControlSpec(ControlId.KNOB, ControlShape.Circle(0.3f, 0.3f, 0.1f)),
+                ControlSpec(ControlId.LASER, ControlShape.Circle(0.42f, 0.3f, 0.1f)), // 120 px apart, radii 100
+                ControlSpec(ControlId.MOVE_TOGGLE, ControlShape.Circle(0.8f, 0.8f, 0.05f)),
+                ControlSpec(ControlId.ARROW_UP, ControlShape.Circle(0.42f, 0.3f, 0.1f), visible = false),
+            ),
+        )
+        assertEquals(setOf(ControlId.KNOB, ControlId.LASER), layout.overlappingIds(w, h))
+    }
 }
