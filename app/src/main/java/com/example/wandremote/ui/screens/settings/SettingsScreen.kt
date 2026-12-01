@@ -2,19 +2,15 @@ package com.example.wandremote.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.wandremote.WandViewModel
@@ -34,7 +30,11 @@ fun SettingsScreen(vm: WandViewModel) {
         Text("Pointer tuning is in the Config tab.", style = MaterialTheme.typography.bodyMedium, color = muted)
 
         SectionCard("General") {
-            SwitchRow("Flip button layout (left-handed)", settings.leftHanded) { v -> vm.updateSettings { copy(leftHanded = v) } }
+            Text(
+                "Button layout: on the Pointer tab, open ⋮ → Edit layout to move, reshape, hide or flip the buttons.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+            )
             LabeledSlider(
                 "Vibration strength", settings.vibrationStrength,
                 { v -> vm.updateSettings { copy(vibrationStrength = v) } },
@@ -42,13 +42,5 @@ fun SettingsScreen(vm: WandViewModel) {
                 onValueChangeFinished = { vm.haptics.pulse(30) },
             )
         }
-    }
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

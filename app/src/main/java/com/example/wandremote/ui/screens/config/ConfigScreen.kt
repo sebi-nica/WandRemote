@@ -107,12 +107,6 @@ fun ConfigScreen(vm: WandViewModel) {
                     valueRange = AppSettings.DEGREES_PER_NOTCH_RANGE,
                     valueText = { "%.0f° per notch".format(it) },
                 )
-                LabeledSlider(
-                    "Knob size", settings.knobSizeFraction,
-                    { v -> vm.updateSettings { copy(knobSizeFraction = v) } },
-                    valueRange = AppSettings.KNOB_FRACTION_RANGE,
-                    valueText = { "${(it * 100).roundToInt()}%" },
-                )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Invert scroll direction", Modifier.weight(1f))
                     Switch(

@@ -117,6 +117,46 @@ class PointerLayoutTest {
     }
 
     @Test
+    fun hiddenControlsAreNotHit() {
+        val under = ControlSpec(ControlId.KNOB, ControlShape.Circle(0.5f, 0.25f, 0.2f))
+        val hiddenOver = ControlSpec(ControlId.LASER, ControlShape.Circle(0.5f, 0.25f, 0.1f), visible = false)
+        val layout = layoutOf(under, hiddenOver)
+        assertEquals(ControlId.KNOB, layout.hitTest(500f, 500f, w, h))
+        assertEquals(listOf(ControlId.KNOB), layout.visibleControls.map { it.id })
+        assertNull(layoutOf(hiddenOver).hitTest(500f, 500f, w, h))
+    }
+
+    @Test
+    fun replacedSwapsInPlaceOrAppends() {
+        val a = ControlSpec(ControlId.KNOB, ControlShape.Circle(0.5f, 0.25f, 0.2f))
+        val b = ControlSpec(ControlId.LASER, ControlShape.Circle(0.1f, 0.1f, 0.1f))
+        val a2 = a.copy(shape = ControlShape.Circle(0.3f, 0.3f, 0.1f))
+        assertEquals(layoutOf(a2, b), layoutOf(a, b).replaced(a2))
+        assertEquals(layoutOf(a, b), layoutOf(a).replaced(b))
+    }
+
+    @Test
+    fun toFrontMovesControlToEnd() {
+        val a = ControlSpec(ControlId.KNOB, ControlShape.Circle(0.5f, 0.25f, 0.2f))
+        val b = ControlSpec(ControlId.LASER, ControlShape.Circle(0.1f, 0.1f, 0.1f))
+        val c = ControlSpec(ControlId.LEFT_CLICK, ControlShape.Circle(0.9f, 0.9f, 0.1f))
+        assertEquals(listOf(b, c, a), layoutOf(a, b, c).toFront(ControlId.KNOB).controls)
+        val l = layoutOf(a, b)
+        assertEquals(l, l.toFront(ControlId.RIGHT_CLICK))
+    }
+
+    @Test
+    fun withMissingFromAddsOnlyAbsentControls() {
+        val defaults = DefaultLayouts.rightHanded()
+        val knob = ControlSpec(ControlId.KNOB, ControlShape.Circle(0.1f, 0.1f, 0.05f), visible = false)
+        val merged = layoutOf(knob).withMissingFrom(defaults)
+        assertEquals(knob, merged[ControlId.KNOB])
+        assertEquals(ControlId.KNOB, merged.controls.first().id)
+        assertEquals(defaults.controls.size, merged.controls.size)
+        assertEquals(defaults, defaults.withMissingFrom(defaults))
+    }
+
+    @Test
     fun duplicateIdsAreRejected() {
         val c = ControlSpec(ControlId.KNOB, ControlShape.Circle(0.5f, 0.5f, 0.1f))
         assertTrue(runCatching { PointerLayout(listOf(c, c)) }.isFailure)
@@ -147,9 +187,9 @@ class PointerLayoutTest {
     @Test
     fun flippedLayoutIsTheMirroredRightHandedOne() {
         val right = DefaultLayouts.rightHanded(0.2f, 1.85f)
-        val left = DefaultLayouts.forScreen(0.2f, 1.85f, flipped = true)
+        val left = DefaultLayouts.forScreen(1.85f, flipped = true, knobFraction = 0.2f)
         assertEquals(right.mirrored(), left)
-        assertEquals(right, DefaultLayouts.forScreen(0.2f, 1.85f, flipped = false))
+        assertEquals(right, DefaultLayouts.forScreen(1.85f, flipped = false, knobFraction = 0.2f))
         val knobRight = right[ControlId.KNOB]!!.shape as ControlShape.Circle
         val knobLeft = left[ControlId.KNOB]!!.shape as ControlShape.Circle
         assertEquals(1f - knobRight.cx, knobLeft.cx, 1e-6f)
@@ -159,7 +199,7 @@ class PointerLayoutTest {
     fun everyControlIsHitAtItsAnchorOnAnyAspectAndFlip() {
         for (aspect in listOf(1.33f, 1.6f, 1.85f, 2.05f)) {
             for (flipped in listOf(false, true)) {
-                val layout = DefaultLayouts.forScreen(0.2f, aspect, flipped)
+                val layout = DefaultLayouts.forScreen(aspect, flipped, 0.2f)
                 val wp = 1000f
                 val hp = wp * aspect
                 for (spec in layout.controls) {
@@ -175,7 +215,7 @@ class PointerLayoutTest {
         for (knob in listOf(0.14f, 0.2f, 0.28f)) {
             for (aspect in listOf(1.45f, 1.6f, 1.85f, 2.05f)) {
                 for (flipped in listOf(false, true)) {
-                    val layout = DefaultLayouts.forScreen(knob, aspect, flipped)
+                    val layout = DefaultLayouts.forScreen(aspect, flipped, knob)
                     val wp = 1000f
                     val hp = wp * aspect
                     var overlaps = 0

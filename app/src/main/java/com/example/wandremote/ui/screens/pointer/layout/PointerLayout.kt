@@ -1,17 +1,16 @@
 package com.example.wandremote.ui.screens.pointer.layout
 
-/** One control: what it is ([id]), where/how big ([shape]) and its optional caption ([label]). */
-data class ControlSpec(val id: ControlId, val shape: ControlShape, val label: String? = null)
+/** One control: what it is ([id]), where/how big ([shape]) and whether the user keeps it on screen ([visible]). */
+data class ControlSpec(val id: ControlId, val shape: ControlShape, val visible: Boolean = true)
 
 /**
  * The arrangement of all Pointer-screen controls. The list order is the z-order: later entries are drawn on top and
  * win [hitTest]. Coordinates follow the convention documented on [ControlShape].
+ * Hidden controls ([ControlSpec.visible] false) keep their shape, so showing them again puts them back where they
+ * were, but they are neither drawn nor hit.
  *
- * Future layout editor: the renderer and the touch dispatcher (`PointerControls`) only ever read a [PointerLayout]
- * value, so an editor just has to produce a different one (move or reshape a [ControlSpec], reorder the list),
- * persist it (all fields are plain numbers, strings and enums, so JSON works) and pass it in instead of
- * [DefaultLayouts.forScreen]. "Flip layout" is [mirrored] on whatever layout is in use. No rendering or
- * hit-testing code has to change.
+ * The renderer and the touch dispatcher (`PointerControls`) only ever read a [PointerLayout] value; the layout
+ * editor produces new ones ([replaced], [toFront]) and [LayoutCodec] stores them.
  */
 data class PointerLayout(val controls: List<ControlSpec>) {
     init {
@@ -19,6 +18,25 @@ data class PointerLayout(val controls: List<ControlSpec>) {
     }
 
     operator fun get(id: ControlId): ControlSpec? = controls.firstOrNull { it.id == id }
+
+    val visibleControls: List<ControlSpec> get() = controls.filter { it.visible }
+
+    /** This layout with [spec] in place of the control with the same id (appended if there was none). */
+    fun replaced(spec: ControlSpec): PointerLayout =
+        if (get(spec.id) == null) PointerLayout(controls + spec)
+        else PointerLayout(controls.map { if (it.id == spec.id) spec else it })
+
+    /** [id] moved to the end of the list, so it is drawn on top and wins touches where it overlaps others. */
+    fun toFront(id: ControlId): PointerLayout {
+        val spec = get(id) ?: return this
+        return PointerLayout(controls.filter { it.id != id } + spec)
+    }
+
+    /** Adds every control of [defaults] this layout lacks (e.g. one added in a newer app version). */
+    fun withMissingFrom(defaults: PointerLayout): PointerLayout {
+        val missing = defaults.controls.filter { get(it.id) == null }
+        return if (missing.isEmpty()) this else PointerLayout(controls + missing)
+    }
 
     /**
      * The layout flipped horizontally. Directional controls keep their meaning: ARROW_LEFT and ARROW_RIGHT swap
@@ -41,11 +59,11 @@ data class PointerLayout(val controls: List<ControlSpec>) {
         )
     }
 
-    /** The topmost control containing pixel ([px], [py]) in an area of [widthPx] x [heightPx], or null. */
+    /** The topmost visible control containing pixel ([px], [py]) in an area of [widthPx] x [heightPx], or null. */
     fun hitTest(px: Float, py: Float, widthPx: Float, heightPx: Float): ControlId? {
         for (i in controls.indices.reversed()) {
             val c = controls[i]
-            if (c.shape.contains(px, py, widthPx, heightPx)) return c.id
+            if (c.visible && c.shape.contains(px, py, widthPx, heightPx)) return c.id
         }
         return null
     }

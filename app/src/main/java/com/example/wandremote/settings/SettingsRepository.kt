@@ -28,7 +28,6 @@ class SettingsRepository(context: Context) {
             smoothing = prefs.getFloat(SMOOTHING, d.smoothing),
             deadZone = prefs.getFloat(DEAD_ZONE, d.deadZone),
             scrollDegreesPerNotch = prefs.getFloat(DEGREES_PER_NOTCH, d.scrollDegreesPerNotch),
-            knobSizeFraction = prefs.getFloat(KNOB_SIZE, d.knobSizeFraction),
             invertScroll = prefs.getBoolean(INVERT_SCROLL, d.invertScroll),
             leftHanded = prefs.getBoolean(LEFT_HANDED, d.leftHanded),
             vibrationStrength = prefs.getFloat(VIBRATION, d.vibrationStrength),
@@ -49,7 +48,6 @@ class SettingsRepository(context: Context) {
             .putFloat(SMOOTHING, s.smoothing)
             .putFloat(DEAD_ZONE, s.deadZone)
             .putFloat(DEGREES_PER_NOTCH, s.scrollDegreesPerNotch)
-            .putFloat(KNOB_SIZE, s.knobSizeFraction)
             .putBoolean(INVERT_SCROLL, s.invertScroll)
             .putBoolean(LEFT_HANDED, s.leftHanded)
             .putFloat(VIBRATION, s.vibrationStrength)
@@ -68,7 +66,6 @@ class SettingsRepository(context: Context) {
         const val SMOOTHING = "pointer_smoothing"
         const val DEAD_ZONE = "pointer_dead_zone"
         const val DEGREES_PER_NOTCH = "scroll_degrees_per_notch"
-        const val KNOB_SIZE = "knob_size_fraction"
         const val INVERT_SCROLL = "invert_scroll"
         const val LEFT_HANDED = "left_handed"
         const val VIBRATION = "vibration_strength"

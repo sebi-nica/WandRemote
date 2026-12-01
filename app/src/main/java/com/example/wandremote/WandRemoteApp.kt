@@ -53,6 +53,7 @@ fun WandRemoteApp() {
     val isMode = ModeDestination.entries.any { it.route == route }
     val showBars = route != null && route != Routes.CONNECT
     var menuOpen by remember { mutableStateOf(false) }
+    val editingLayout by vm.editingLayout.collectAsState()
 
     val pairing by vm.pendingPairing.collectAsState()
     LaunchedEffect(pairing) {
@@ -107,6 +108,12 @@ fun WandRemoteApp() {
                             Icon(Icons.Default.MoreVert, contentDescription = "More")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (route == Routes.POINTER && !editingLayout) {
+                                DropdownMenuItem(text = { Text("Edit layout") }, onClick = {
+                                    menuOpen = false
+                                    vm.setEditingLayout(true)
+                                })
+                            }
                             DropdownMenuItem(text = { Text("Calibration") }, onClick = { openSecondary(Routes.CALIBRATION) })
                             DropdownMenuItem(text = { Text("Settings") }, onClick = { openSecondary(Routes.SETTINGS) })
                             DropdownMenuItem(text = { Text("Sensor debug") }, onClick = { openSecondary(Routes.DEBUG) })
@@ -117,7 +124,8 @@ fun WandRemoteApp() {
             }
         },
         bottomBar = {
-            if (isMode) {
+            // Hidden while editing the Pointer layout, so the editor isn't left half-way through a tab switch.
+            if (isMode && !editingLayout) {
                 NavigationBar {
                     ModeDestination.entries.forEach { dest ->
                         NavigationBarItem(

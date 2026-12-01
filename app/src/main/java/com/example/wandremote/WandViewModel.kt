@@ -19,7 +19,9 @@ import com.example.wandremote.pointer.LaserController
 import com.example.wandremote.sensors.AimSensor
 import com.example.wandremote.sensors.SensorHub
 import com.example.wandremote.settings.AppSettings
+import com.example.wandremote.settings.LayoutRepository
 import com.example.wandremote.settings.SettingsRepository
+import com.example.wandremote.ui.screens.pointer.layout.PointerLayout
 import com.example.wandremote.ui.Haptics
 import com.example.wandremote.shared.Packet
 import com.example.wandremote.shared.PairingInfo
@@ -52,6 +54,26 @@ class WandViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<AppSettings> = settingsRepository.settings
 
     fun updateSettings(transform: AppSettings.() -> AppSettings) = settingsRepository.update(transform)
+
+    private val layoutRepository = LayoutRepository(app)
+
+    /** The user's own Pointer layout, or null to use the default one. */
+    val customLayout: StateFlow<PointerLayout?> = layoutRepository.layout
+
+    private val _editingLayout = MutableStateFlow(false)
+
+    /** True while the Pointer screen is in layout edit mode. */
+    val editingLayout: StateFlow<Boolean> = _editingLayout.asStateFlow()
+
+    fun setEditingLayout(editing: Boolean) {
+        _editingLayout.value = editing
+    }
+
+    /** Saves the edited layout ([layout] null = back to the default one) and whether it ended up flipped. */
+    fun saveLayout(layout: PointerLayout?, flipped: Boolean) {
+        if (layout == null) layoutRepository.clear() else layoutRepository.save(layout)
+        if (settings.value.leftHanded != flipped) updateSettings { copy(leftHanded = flipped) }
+    }
 
     private fun applySettings(s: AppSettings) {
         sensors.tuning = s.toPointerTuning()

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.outlined.Mouse
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +44,8 @@ import com.example.wandremote.ui.screens.pointer.layout.ControlId
 import com.example.wandremote.ui.screens.pointer.layout.ControlShape
 import com.example.wandremote.ui.screens.pointer.layout.ControlSpec
 import com.example.wandremote.ui.screens.pointer.layout.PointerLayout
+import com.example.wandremote.ui.screens.pointer.layout.centerPx
+import com.example.wandremote.ui.screens.pointer.layout.glyphSizePx
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -82,11 +86,7 @@ internal fun PointerControls(
     onKnobNotch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val typography = MaterialTheme.typography
-    val measurer = rememberTextMeasurer()
-    val mouseOn = rememberVectorPainter(Icons.Filled.Mouse)
-    val mouseOff = rememberVectorPainter(Icons.Outlined.Mouse)
+    val drawing = rememberControlDrawing()
 
     var pressed by remember { mutableStateOf<Set<ControlId>>(emptySet()) }
     var knobAngle by remember { mutableFloatStateOf(0f) } // degrees, accumulated, drawn rotation
@@ -166,31 +166,62 @@ internal fun PointerControls(
                 }
             },
     ) {
-        val w = size.width
-        val h = size.height
-        for (spec in layout.controls) {
-            val colors = controlColors(
-                spec.id,
-                pressed = spec.id in pressed,
-                active = spec.id in visuals.active,
-                disabled = spec.id in visuals.disabled,
-                scheme = scheme,
-            )
-            when (val shape = spec.shape) {
-                is ControlShape.RingSector -> drawRingSector(shape, colors, w, h)
-                is ControlShape.RoundRect -> drawRoundRect(shape, colors, w, h)
-                is ControlShape.Circle -> drawCircleControl(shape, colors, w, h)
+        drawLayout(layout, drawing, pressed, visuals, knobAngle, perNotch)
+    }
+}
+
+/** Theme values and painters the control renderer needs; get one with [rememberControlDrawing]. */
+internal class ControlDrawing(
+    val scheme: ColorScheme,
+    val typography: Typography,
+    val measurer: TextMeasurer,
+    val mouseOn: Painter,
+    val mouseOff: Painter,
+)
+
+@Composable
+internal fun rememberControlDrawing(): ControlDrawing {
+    val measurer = rememberTextMeasurer()
+    val mouseOn = rememberVectorPainter(Icons.Filled.Mouse)
+    val mouseOff = rememberVectorPainter(Icons.Outlined.Mouse)
+    return ControlDrawing(MaterialTheme.colorScheme, MaterialTheme.typography, measurer, mouseOn, mouseOff)
+}
+
+/** Draws every visible control of [layout], in list order (later = on top). Shared by the screen and the editor. */
+internal fun DrawScope.drawLayout(
+    layout: PointerLayout,
+    d: ControlDrawing,
+    pressed: Set<ControlId>,
+    visuals: ControlsVisuals,
+    knobAngle: Float,
+    degreesPerNotch: Float,
+) {
+    val w = size.width
+    val h = size.height
+    val scheme = d.scheme
+    for (spec in layout.visibleControls) {
+        val colors = controlColors(
+            spec.id,
+            pressed = spec.id in pressed,
+            active = spec.id in visuals.active,
+            disabled = spec.id in visuals.disabled,
+            scheme = scheme,
+        )
+        val shape = spec.shape
+        when (shape) {
+            is ControlShape.RingSector -> drawRingSector(shape, colors, w, h)
+            is ControlShape.RoundRect -> drawRoundRect(shape, colors, w, h)
+            is ControlShape.Circle -> drawCircleControl(shape, colors, w, h)
+        }
+        when (spec.id) {
+            ControlId.KNOB -> if (shape is ControlShape.Circle) drawKnobMarks(shape, knobAngle, degreesPerNotch, scheme, w, h)
+            ControlId.MOVE_TOGGLE -> {
+                val on = ControlId.MOVE_TOGGLE in visuals.active
+                drawIcon(shape, if (on) d.mouseOn else d.mouseOff, colors.content, w, h)
             }
-            when (spec.id) {
-                ControlId.KNOB -> drawKnobMarks(spec.shape as ControlShape.Circle, knobAngle, perNotch, scheme, w, h)
-                ControlId.MOVE_TOGGLE -> {
-                    val on = ControlId.MOVE_TOGGLE in visuals.active
-                    drawIcon(spec.shape as ControlShape.Circle, if (on) mouseOn else mouseOff, colors.content, w, h)
-                }
-                ControlId.ARROW_LEFT, ControlId.ARROW_RIGHT, ControlId.ARROW_UP, ControlId.ARROW_DOWN ->
-                    drawArrowGlyph(spec.id, spec.shape as ControlShape.RoundRect, colors.content, w, h)
-                else -> drawLabel(spec, colors.content, measurer, typography.titleMedium, typography.labelMedium, typography.titleLarge, w, h)
-            }
+            ControlId.ARROW_LEFT, ControlId.ARROW_RIGHT, ControlId.ARROW_UP, ControlId.ARROW_DOWN ->
+                drawArrowGlyph(spec.id, shape, colors.content, w, h)
+            else -> drawLabel(spec, colors.content, d.measurer, d.typography, w, h)
         }
     }
 }
@@ -202,7 +233,7 @@ private fun controlColors(
     pressed: Boolean,
     active: Boolean,
     disabled: Boolean,
-    scheme: androidx.compose.material3.ColorScheme,
+    scheme: ColorScheme,
 ): ControlColors {
     if (disabled) return ControlColors(scheme.onSurface.copy(alpha = 0.12f), scheme.onSurface.copy(alpha = 0.38f), null)
     val on = pressed || active
@@ -257,7 +288,7 @@ private fun DrawScope.drawKnobMarks(
     s: ControlShape.Circle,
     knobAngle: Float,
     degreesPerNotch: Float,
-    scheme: androidx.compose.material3.ColorScheme,
+    scheme: ColorScheme,
     w: Float,
     h: Float,
 ) {
@@ -281,18 +312,20 @@ private fun DrawScope.drawKnobMarks(
     drawCircle(scheme.primary, 9.dp.toPx(), Offset(cx + cos(dot).toFloat() * r * 0.55f, cy + sin(dot).toFloat() * r * 0.55f))
 }
 
-private fun DrawScope.drawIcon(s: ControlShape.Circle, painter: Painter, tint: Color, w: Float, h: Float) {
-    val side = s.r * w * 1.1f
-    translate(s.cx * w - side / 2f, s.cy * h - side / 2f) {
+private fun DrawScope.drawIcon(s: ControlShape, painter: Painter, tint: Color, w: Float, h: Float) {
+    val side = s.glyphSizePx(w, h)
+    val c = s.centerPx(w, h)
+    translate(c.x - side / 2f, c.y - side / 2f) {
         with(painter) { draw(Size(side, side), colorFilter = ColorFilter.tint(tint)) }
     }
 }
 
 /** A solid triangle pointing in the direction of [id], centered in the button. */
-private fun DrawScope.drawArrowGlyph(id: ControlId, s: ControlShape.RoundRect, color: Color, w: Float, h: Float) {
-    val cx = (s.left + s.right) / 2f * w
-    val cy = (s.top + s.bottom) / 2f * h
-    val half = min((s.right - s.left) * w, (s.bottom - s.top) * h) * 0.26f
+private fun DrawScope.drawArrowGlyph(id: ControlId, s: ControlShape, color: Color, w: Float, h: Float) {
+    val c = s.centerPx(w, h)
+    val cx = c.x
+    val cy = c.y
+    val half = s.glyphSizePx(w, h) * 0.43f
     val path = Path()
     when (id) {
         ControlId.ARROW_LEFT -> {
@@ -320,38 +353,32 @@ private fun DrawScope.drawArrowGlyph(id: ControlId, s: ControlShape.RoundRect, c
     drawPath(path, color)
 }
 
-/** The spec's label, centered in the shape (ring sectors: at the middle of the arc). */
+/** The control's caption, centered on the shape's visual center. */
 private fun DrawScope.drawLabel(
     spec: ControlSpec,
     color: Color,
     measurer: TextMeasurer,
-    laserStyle: TextStyle,
-    smallStyle: TextStyle,
-    ringStyle: TextStyle,
+    typography: Typography,
     w: Float,
     h: Float,
 ) {
-    val text = spec.label ?: return
-    val center: Offset
+    val text = spec.id.label ?: return
+    val shape = spec.shape
+    val center = shape.centerPx(w, h)
     val maxWidth: Float
     val style: TextStyle
-    when (val shape = spec.shape) {
+    when (shape) {
         is ControlShape.RingSector -> {
-            val mid = (shape.innerR + shape.outerR) / 2f * w
-            val a = Math.toRadians((shape.startDeg + shape.sweepDeg / 2f).toDouble())
-            center = Offset(shape.cx * w + cos(a).toFloat() * mid, shape.cy * h + sin(a).toFloat() * mid)
             maxWidth = (shape.outerR - shape.innerR) * w
-            style = ringStyle
+            style = typography.titleLarge
         }
         is ControlShape.RoundRect -> {
-            center = Offset((shape.left + shape.right) / 2f * w, (shape.top + shape.bottom) / 2f * h)
             maxWidth = (shape.right - shape.left) * w - 8.dp.toPx()
-            style = if (spec.id == ControlId.LASER) laserStyle else smallStyle
+            style = if (spec.id == ControlId.LASER) typography.titleMedium else typography.labelMedium
         }
         is ControlShape.Circle -> {
-            center = Offset(shape.cx * w, shape.cy * h)
             maxWidth = shape.r * w * 1.6f
-            style = smallStyle
+            style = typography.labelMedium
         }
     }
     val fixed = maxWidth.roundToInt().coerceAtLeast(1)

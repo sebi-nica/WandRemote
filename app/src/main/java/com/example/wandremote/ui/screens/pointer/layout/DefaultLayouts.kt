@@ -1,7 +1,5 @@
 package com.example.wandremote.ui.screens.pointer.layout
 
-import com.example.wandremote.settings.AppSettings
-
 /**
  * The built-in Pointer layouts. All numbers are in the normalized units of [ControlShape]; vertical positions are
  * written in "width units" (a length as a fraction of the width) and divided by the content's aspect
@@ -18,6 +16,9 @@ object DefaultLayouts {
     /** Typical height / width of the content area on a 9:19.5 phone, used when the real size is not known. */
     const val TYPICAL_ASPECT = 1.85f
 
+    /** Knob radius of the default layout, as a fraction of the content width. */
+    const val DEFAULT_KNOB_FRACTION = 0.20f
+
     private const val RING_GAP = 0.025f
     private const val TOGGLE_R = 0.085f
     private const val ARROW_SIZE = 0.11f
@@ -25,11 +26,11 @@ object DefaultLayouts {
     private const val TOP_CLEARANCE = 0.14f
 
     /**
-     * The default arrangement for right-handed use. [knobFraction] is the knob radius
-     * ([AppSettings.knobSizeFraction]); [aspect] is content height / width.
+     * The default arrangement for right-handed use. [knobFraction] is the knob radius (fraction of the width);
+     * [aspect] is content height / width.
      */
     fun rightHanded(
-        knobFraction: Float = AppSettings.DEFAULT_KNOB_FRACTION,
+        knobFraction: Float = DEFAULT_KNOB_FRACTION,
         aspect: Float = TYPICAL_ASPECT,
     ): PointerLayout {
         val k = knobFraction
@@ -58,14 +59,13 @@ object DefaultLayouts {
             .coerceAtMost(ringUpperLeftU - 0.02f - halfCross)
             .coerceAtLeast(TOP_CLEARANCE + 0.06f + halfCross)
 
-        fun arrow(id: ControlId, dx: Float, dyU: Float, label: String): ControlSpec {
+        fun arrow(id: ControlId, dx: Float, dyU: Float): ControlSpec {
             val ccx = arrowCx + dx * step
             val ccy = arrowCyU + dyU * step
             val h = ARROW_SIZE / 2f
             return ControlSpec(
                 id,
                 ControlShape.RoundRect(ccx - h, y(ccy - h), ccx + h, y(ccy + h), 0.03f),
-                label,
             )
         }
 
@@ -75,29 +75,26 @@ object DefaultLayouts {
                 ControlSpec(
                     ControlId.LEFT_CLICK,
                     ControlShape.RingSector(cx, y(cyU), ringIn, ringOut, startDeg = 176f, sweepDeg = 48f),
-                    "L",
                 ),
                 ControlSpec(
                     ControlId.RIGHT_CLICK,
                     ControlShape.RingSector(cx, y(cyU), ringIn, ringOut, startDeg = 226f, sweepDeg = 48f),
-                    "R",
                 ),
                 ControlSpec(ControlId.MOVE_TOGGLE, ControlShape.Circle(1f - TOGGLE_R, y(toggleCyU), TOGGLE_R)),
                 ControlSpec(
                     ControlId.LASER,
                     ControlShape.RoundRect(0.40f, y(laserTopU), 0.74f, y(laserBottomU), 0.06f),
-                    "Hold for laser",
                 ),
-                arrow(ControlId.ARROW_UP, 0f, -1f, "UP"),
-                arrow(ControlId.ARROW_LEFT, -1f, 0f, "LEFT"),
-                arrow(ControlId.ARROW_RIGHT, 1f, 0f, "RIGHT"),
-                arrow(ControlId.ARROW_DOWN, 0f, 1f, "DOWN"),
+                arrow(ControlId.ARROW_UP, 0f, -1f),
+                arrow(ControlId.ARROW_LEFT, -1f, 0f),
+                arrow(ControlId.ARROW_RIGHT, 1f, 0f),
+                arrow(ControlId.ARROW_DOWN, 0f, 1f),
             ),
         )
     }
 
-    /** [rightHanded] for the given content aspect, mirrored when [flipped] (the "flip button layout" setting). */
-    fun forScreen(knobFraction: Float, aspect: Float, flipped: Boolean): PointerLayout {
+    /** [rightHanded] for the given content aspect, mirrored when [flipped] (the user flipped the layout). */
+    fun forScreen(aspect: Float, flipped: Boolean, knobFraction: Float = DEFAULT_KNOB_FRACTION): PointerLayout {
         val base = rightHanded(knobFraction, aspect)
         return if (flipped) base.mirrored() else base
     }

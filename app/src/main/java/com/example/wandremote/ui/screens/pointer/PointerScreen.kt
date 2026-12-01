@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,8 @@ fun PointerScreen(vm: WandViewModel) {
     val haptics = vm.haptics
     val connection by vm.connectionState.collectAsState()
     val laserHeld by vm.laser.laserHeld.collectAsState()
+    val customLayout by vm.customLayout.collectAsState()
+    val editing by vm.editingLayout.collectAsState()
     val isConnected = connection.companionConnected || connection is ConnectionState.ConnectedBluetooth
     val bluetooth = connection is ConnectionState.ConnectedBluetooth
 
@@ -121,9 +124,9 @@ fun PointerScreen(vm: WandViewModel) {
         }
     }
 
-    // Volume keys act as clicks only while connected and on this screen.
-    DisposableEffect(isConnected) {
-        if (isConnected) {
+    // Volume keys act as clicks only while connected and on this screen (and not while editing the layout).
+    DisposableEffect(isConnected, editing) {
+        if (isConnected && !editing) {
             VolumeKeys.handler = { code, pressed ->
                 setButton(if (code == KeyEvent.KEYCODE_VOLUME_UP) MouseButton.RIGHT else MouseButton.LEFT, pressed)
             }
@@ -176,13 +179,38 @@ fun PointerScreen(vm: WandViewModel) {
 
     val scheme = MaterialTheme.colorScheme
 
+    // Entering edit mode: the cursor stops and the laser can't be held (the controls aren't there to press).
+    LaunchedEffect(editing) {
+        if (editing) {
+            setMovement(false)
+            vm.laser.setHeld(false)
+        }
+    }
+    // Leaving the screen (another tab or menu entry) while editing = cancel.
+    DisposableEffect(Unit) { onDispose { vm.setEditingLayout(false) } }
+
     BoxWithConstraints(Modifier.fillMaxSize().padding(EDGE_PADDING)) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.toPx() }
         val hPx = with(density) { maxHeight.toPx() }
         val aspect = hPx / wPx
-        val layout = remember(aspect, settings.knobSizeFraction, settings.leftHanded) {
-            DefaultLayouts.forScreen(settings.knobSizeFraction, aspect, flipped = settings.leftHanded)
+        val layout = remember(aspect, settings.leftHanded, customLayout) {
+            val default = DefaultLayouts.forScreen(aspect, flipped = settings.leftHanded)
+            customLayout?.withMissingFrom(default) ?: default
+        }
+
+        if (editing) {
+            PointerLayoutEditor(
+                initial = layout,
+                initialFlipped = settings.leftHanded,
+                degreesPerNotch = settings.scrollDegreesPerNotch,
+                onDone = { edited, flipped ->
+                    vm.saveLayout(edited, flipped)
+                    vm.setEditingLayout(false)
+                },
+                onCancel = { vm.setEditingLayout(false) },
+            )
+            return@BoxWithConstraints
         }
 
         val active = buildSet {
