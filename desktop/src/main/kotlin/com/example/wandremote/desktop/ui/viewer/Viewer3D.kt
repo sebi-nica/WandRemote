@@ -1,73 +1,23 @@
 package com.example.wandremote.desktop.ui.viewer
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.rememberWindowState
 import com.example.wandremote.desktop.AppState
-import com.example.wandremote.desktop.ui.theme.WandRemoteTheme
 import kotlin.math.exp
 
 const val MIN_ZOOM = 0.3f
 const val MAX_ZOOM = 4f
-
-/** The separate "WandRemote 3D" window. Closing it only hides it; it reopens when 3D mode starts again. */
-@Composable
-fun ViewerWindow(state: AppState) {
-    if (!state.viewerOpen) return
-    Window(
-        onCloseRequest = { state.viewerOpen = false },
-        title = "WandRemote 3D",
-        icon = com.example.wandremote.desktop.ui.WandIconPainter,
-        state = rememberWindowState(size = DpSize(640.dp, 680.dp)),
-    ) {
-        WandRemoteTheme {
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Viewer3D(state, Modifier.weight(1f).fillMaxWidth())
-                    ViewerControls(state)
-                }
-            }
-        }
-    }
-}
-
-/** Zoom read-out and reset button, shared by the window and the status window. */
-@Composable
-fun ViewerControls(state: AppState) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Zoom ${"%.2f".format(state.zoom)}x", style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick = { state.zoom = 1f }) { Text("Reset zoom") }
-        Text(
-            if (state.phoneName == null) "No phone connected" else "Tilt + hold on the phone to zoom",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
 
 /** Renders the phone model at the live orientation and zoom, smoothed at display rate. */
 @Composable

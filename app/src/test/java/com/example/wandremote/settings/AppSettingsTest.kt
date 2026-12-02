@@ -14,10 +14,10 @@ class AppSettingsTest {
     @Test
     fun coercedClampsEveryRange() {
         val low = AppSettings(
-            sensitivity = -1f, acceleration = -1f, smoothing = -1f, deadZone = -1f,
+            pointerRangeDeg = -1f, acceleration = -1f, smoothing = -1f, deadZone = -1f,
             scrollDegreesPerNotch = 0f, vibrationStrength = -1f,
         ).coerced()
-        assertEquals(AppSettings.SENSITIVITY_RANGE.start, low.sensitivity, 0f)
+        assertEquals(AppSettings.POINTER_RANGE_DEG_RANGE.start, low.pointerRangeDeg, 0f)
         assertEquals(0f, low.acceleration, 0f)
         assertEquals(0f, low.smoothing, 0f)
         assertEquals(0f, low.deadZone, 0f)
@@ -25,32 +25,44 @@ class AppSettingsTest {
         assertEquals(0f, low.vibrationStrength, 0f)
 
         val high = AppSettings(
-            sensitivity = 99f, smoothing = 5f, scrollDegreesPerNotch = 999f, vibrationStrength = 7f,
+            pointerRangeDeg = 999f, smoothing = 5f, scrollDegreesPerNotch = 999f, vibrationStrength = 7f,
         ).coerced()
-        assertEquals(AppSettings.SENSITIVITY_RANGE.endInclusive, high.sensitivity, 0f)
+        assertEquals(AppSettings.POINTER_RANGE_DEG_RANGE.endInclusive, high.pointerRangeDeg, 0f)
         assertEquals(AppSettings.SMOOTHING_RANGE.endInclusive, high.smoothing, 0f)
         assertEquals(AppSettings.DEGREES_PER_NOTCH_RANGE.endInclusive, high.scrollDegreesPerNotch, 0f)
         assertEquals(1f, high.vibrationStrength, 0f)
     }
 
     @Test
-    fun defaultTuningMatchesOriginalPointerFeel() {
+    fun defaultTuningIsCloseToTheOriginalPointerFeel() {
         val t = AppSettings().toPointerTuning()
-        assertEquals(2500f, t.baseSensitivity, 0.01f)
+        // 45 degrees across 1920 px = 2445 px/rad; the old fixed default was 2500.
+        assertEquals(2445f, t.baseSensitivity, 1f)
         assertEquals(0.6f, t.smoothing, 0.0001f)
         assertEquals(0.02f, t.deadZone, 0f)
     }
 
     @Test
-    fun sensitivityScalesBase() {
-        assertEquals(5000f, AppSettings(sensitivity = 2f).toPointerTuning().baseSensitivity, 0.01f)
+    fun pointerRangeMeansDegreesPerScreenWidth() {
+        // A slow turn of exactly the range crosses the screen: base (px/rad) * range (rad) = width.
+        for (width in listOf(1280, 1920, 3840)) {
+            val t = AppSettings(pointerRangeDeg = 30f).toPointerTuning(width)
+            assertEquals(width.toFloat(), t.baseSensitivity * Math.toRadians(30.0).toFloat(), 0.5f)
+        }
+    }
+
+    @Test
+    fun fastRangeShrinksWithAcceleration() {
+        assertEquals(40f, AppSettings(pointerRangeDeg = 40f, acceleration = 0f).fastPointerRangeDeg(), 1e-4f)
+        val fast = AppSettings(pointerRangeDeg = 40f, acceleration = 1f).fastPointerRangeDeg()
+        assertEquals(40f / (1f + Math.PI.toFloat()), fast, 1e-3f)
     }
 
     @Test
     fun withDefaultTuningKeepsHandednessVibrationAndBias() {
-        val s = AppSettings(sensitivity = 2f, invertScroll = true, leftHanded = true, vibrationStrength = 0.2f, gyroBiasTimeMs = 5L)
+        val s = AppSettings(pointerRangeDeg = 90f, invertScroll = true, leftHanded = true, vibrationStrength = 0.2f, gyroBiasTimeMs = 5L)
         val r = s.withDefaultTuning()
-        assertEquals(AppSettings.DEFAULT_SENSITIVITY, r.sensitivity, 0f)
+        assertEquals(AppSettings.DEFAULT_POINTER_RANGE, r.pointerRangeDeg, 0f)
         assertFalse(r.invertScroll)
         assertTrue(r.leftHanded)
         assertEquals(0.2f, r.vibrationStrength, 0f)

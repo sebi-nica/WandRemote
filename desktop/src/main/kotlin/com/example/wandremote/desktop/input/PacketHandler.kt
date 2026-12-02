@@ -2,7 +2,6 @@ package com.example.wandremote.desktop.input
 
 import com.example.wandremote.desktop.AppState
 import com.example.wandremote.desktop.ControlMode
-import com.example.wandremote.desktop.ViewerBackend
 import com.example.wandremote.desktop.ui.viewer.MAX_ZOOM
 import com.example.wandremote.desktop.ui.viewer.MIN_ZOOM
 import com.example.wandremote.shared.MouseButton
@@ -11,9 +10,6 @@ import com.example.wandremote.shared.RemoteKey
 import com.example.wandremote.shared.RemoteMode
 import java.awt.GraphicsEnvironment
 import java.awt.event.KeyEvent
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.SwingUtilities
 import kotlin.math.pow
@@ -45,26 +41,6 @@ class PacketHandler(
 
     /** Buttons currently held down by the phone, released on disconnect so nothing stays stuck. */
     private val heldButtons = java.util.Collections.synchronizedSet(mutableSetOf<MouseButton>())
-
-    // Blender emulation (3D mode): orientation -> middle-mouse orbit, zoom -> wheel.
-    @Volatile private var threeD = false
-    private var lastBackend = state.viewerBackend
-    private val orbit = BlenderOrbit(object : OrbitOutput {
-        override fun middleButton(down: Boolean) {
-            if (down) {
-                heldButtons += MouseButton.MIDDLE
-                input.press(MouseButton.MIDDLE)
-            } else {
-                heldButtons -= MouseButton.MIDDLE
-                input.release(MouseButton.MIDDLE)
-            }
-        }
-        override fun moveBy(dx: Int, dy: Int) = input.moveBy(dx, dy)
-        override fun wheel(notches: Int) = input.scroll(notches.toFloat())
-    }, orbitSpeed = { state.orbitSpeed.toDouble() })
-    private val orbitTimer: ScheduledExecutorService =
-        Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "wand-orbit").apply { isDaemon = true } }
-            .also { it.scheduleAtFixedRate({ runCatching { orbit.poll(System.nanoTime()) } }, 50, 50, TimeUnit.MILLISECONDS) }
 
     private fun ui(block: () -> Unit) = SwingUtilities.invokeLater(block)
 
@@ -111,10 +87,9 @@ class PacketHandler(
                 state.laserX = packet.x
                 state.laserY = packet.y
             }
-            is Packet.Orientation -> if (threeD) {
+            is Packet.Orientation -> {
                 val q = floatArrayOf(packet.w, packet.x, packet.y, packet.z)
                 ui { state.orientation = q }
-                if (blenderActive()) orbit.onOrientation(packet.w, packet.x, packet.y, packet.z, System.nanoTime())
             }
             is Packet.Ping -> from.reply(Packet.Pong(packet.timestampNanos))
             is Packet.SetMode -> {
@@ -122,17 +97,11 @@ class PacketHandler(
                     RemoteMode.POINTER -> ControlMode.POINTER
                     RemoteMode.THREE_D -> ControlMode.THREE_D
                 }
-                threeD = mode == ControlMode.THREE_D
-                if (!threeD) orbit.reset()
                 ui { state.mode = mode }
             }
-            is Packet.Zoom -> if (threeD) {
-                if (blenderActive()) {
-                    orbit.onZoom(packet.amount * state.zoomSpeed)
-                } else if (!packet.amount.isNaN()) {
-                    val factor = ZOOM_PER_STEP.pow((packet.amount * state.zoomSpeed).coerceIn(-50f, 50f))
-                    ui { state.zoom = (state.zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
-                }
+            is Packet.Zoom -> if (!packet.amount.isNaN()) {
+                val factor = ZOOM_PER_STEP.pow((packet.amount * state.zoomSpeed).coerceIn(-50f, 50f))
+                ui { state.zoom = (state.zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
             }
             is Packet.Key -> {
                 val code = keyCode(packet.key)
@@ -161,7 +130,6 @@ class PacketHandler(
     }
 
     fun reset() {
-        orbitTimer.shutdownNow()
         markDisconnected()
         ui { state.packetRate = 0 }
     }
@@ -173,22 +141,13 @@ class PacketHandler(
 
     private fun markDisconnected() {
         connected = false
-        orbit.reset()
         releaseHeldButtons()
         ui {
             state.phoneName = null
             state.laserVisible = false
+            state.orientation = floatArrayOf(1f, 0f, 0f, 0f)
+            state.zoom = 1f
         }
-    }
-
-    /** True when the Blender backend is selected; switching backends lets go of the orbit first. */
-    private fun blenderActive(): Boolean {
-        val backend = state.viewerBackend
-        if (backend != lastBackend) {
-            lastBackend = backend
-            orbit.reset()
-        }
-        return backend == ViewerBackend.BLENDER
     }
 
     /** Keys currently held down by the phone, released on disconnect so nothing stays stuck. */
@@ -223,7 +182,7 @@ class PacketHandler(
     }
 
     private companion object {
-        /** Viewer zoom factor per Zoom step (one step = one wheel notch in Blender). */
+        /** Viewer zoom factor per Zoom step. */
         const val ZOOM_PER_STEP = 1.1f
     }
 }

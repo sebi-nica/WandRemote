@@ -17,6 +17,8 @@ import com.example.wandremote.network.companionSessionId
 import com.example.wandremote.network.mergeConnectionState
 import com.example.wandremote.pointer.LaserController
 import com.example.wandremote.sensors.AimSensor
+import com.example.wandremote.sensors.OrientationSensor
+import com.example.wandremote.sensors.PoseStream
 import com.example.wandremote.sensors.SensorHub
 import com.example.wandremote.settings.AppSettings
 import com.example.wandremote.settings.LayoutRepository
@@ -76,7 +78,6 @@ class WandViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applySettings(s: AppSettings) {
-        sensors.tuning = s.toPointerTuning()
         sensors.gyroBias = s.gyroBias
         haptics.strength = s.vibrationStrength
     }
@@ -162,6 +163,30 @@ class WandViewModel(app: Application) : AndroidViewModel(app) {
         _pendingPairing.value = null
     }
 
+    // ---- Live pose for the PC's 3D viewer ----
+
+    private val poseStream = PoseStream { q ->
+        output.send(Packet.Orientation(q.w.toFloat(), q.x.toFloat(), q.y.toFloat(), q.z.toFloat()))
+    }
+    private val poseSensor = OrientationSensor(app) { q, ts -> poseStream.onSample(q, ts) }
+    private var poseRunning = false
+
+    /**
+     * Streams the phone's orientation to the PC app (its 3D viewer always shows the phone) while [on]. The UI turns
+     * it on while the app is in the foreground and connected to the PC app, except on the 3D screen, which streams
+     * its own (re-centerable, axis-locked) orientation. Each start re-learns which way the PC is.
+     */
+    fun setLivePose(on: Boolean) {
+        if (on == poseRunning) return
+        poseRunning = on
+        if (on) {
+            poseStream.recenter()
+            poseSensor.start()
+        } else {
+            poseSensor.stop()
+        }
+    }
+
     // ---- Laser pointer ----
 
     val aim = AimSensor(app)
@@ -201,9 +226,18 @@ class WandViewModel(app: Application) : AndroidViewModel(app) {
                 output.send(Packet.SetMode(currentMode))
             }
             .launchIn(viewModelScope)
+
+        // Pointer tuning depends on the PC's screen width: the cursor range is set in degrees per screen width.
+        combine(settings, pcScreen) { s, screen -> s.toPointerTuning(screen?.widthPx ?: AppSettings.ASSUMED_SCREEN_WIDTH_PX) }
+            .onEach { sensors.tuning = it }
+            .launchIn(viewModelScope)
+
+        // Pressing the laser means the phone points at the PC screen: a good moment to re-learn "toward the PC".
+        laser.laserHeld.onEach { if (it) poseStream.recenter() }.launchIn(viewModelScope)
     }
 
     override fun onCleared() {
+        setLivePose(false)
         connection.close()
         bluetooth.close()
         bluetoothLink.close()

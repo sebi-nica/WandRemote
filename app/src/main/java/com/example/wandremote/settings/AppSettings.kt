@@ -5,8 +5,8 @@ import com.example.wandremote.sensors.PointerTuning
 
 /** User-adjustable options, persisted by [SettingsRepository]. Always valid after [coerced]. */
 data class AppSettings(
-    /** Multiplier on [PointerTuning]'s base sensitivity (1 = default feel). */
-    val sensitivity: Float = DEFAULT_SENSITIVITY,
+    /** Slow hand turn (degrees) that moves the cursor from the left edge of the PC screen to the right edge. */
+    val pointerRangeDeg: Float = DEFAULT_POINTER_RANGE,
     /** Extra gain per rad/s of angular speed. */
     val acceleration: Float = DEFAULT_ACCELERATION,
     /** 0 = raw gyro, higher = smoother but laggier. Inverse of [PointerTuning.smoothing]. */
@@ -26,7 +26,7 @@ data class AppSettings(
     val gyroBiasTimeMs: Long = 0L,
 ) {
     fun coerced() = copy(
-        sensitivity = sensitivity.coerceIn(SENSITIVITY_RANGE),
+        pointerRangeDeg = pointerRangeDeg.coerceIn(POINTER_RANGE_DEG_RANGE),
         acceleration = acceleration.coerceIn(ACCELERATION_RANGE),
         smoothing = smoothing.coerceIn(SMOOTHING_RANGE),
         deadZone = deadZone.coerceIn(DEAD_ZONE_RANGE),
@@ -35,8 +35,12 @@ data class AppSettings(
         vibrationStrength = vibrationStrength.coerceIn(0f, 1f),
     )
 
-    fun toPointerTuning() = PointerTuning(
-        baseSensitivity = PointerTuning.BASE_SENSITIVITY * sensitivity,
+    /**
+     * The gyro pipeline's tuning for a PC screen [screenWidthPx] wide: a slow turn of [pointerRangeDeg] crosses it.
+     * (Turning faster goes further, see [acceleration].)
+     */
+    fun toPointerTuning(screenWidthPx: Int = ASSUMED_SCREEN_WIDTH_PX) = PointerTuning(
+        baseSensitivity = screenWidthPx.coerceAtLeast(1) / Math.toRadians(pointerRangeDeg.toDouble()).toFloat(),
         acceleration = acceleration,
         deadZone = deadZone,
         smoothing = 1f - smoothing,
@@ -44,7 +48,7 @@ data class AppSettings(
 
     /** Resets everything the Config tab edits; keeps layout flip, vibration and gyro bias. */
     fun withDefaultTuning() = copy(
-        sensitivity = DEFAULT_SENSITIVITY,
+        pointerRangeDeg = DEFAULT_POINTER_RANGE,
         acceleration = DEFAULT_ACCELERATION,
         smoothing = DEFAULT_SMOOTHING,
         deadZone = DEFAULT_DEAD_ZONE,
@@ -53,8 +57,17 @@ data class AppSettings(
         laserRangeDeg = DEFAULT_LASER_RANGE,
     )
 
+    /** Degrees a quick turn ([FAST_TURN_RAD_PER_S]) needs to cross the screen, with the current acceleration. */
+    fun fastPointerRangeDeg(): Float = pointerRangeDeg / (1f + acceleration * FAST_TURN_RAD_PER_S)
+
     companion object {
-        const val DEFAULT_SENSITIVITY = 1f
+        const val DEFAULT_POINTER_RANGE = 45f
+
+        /** Screen width used for the pointer range while the PC hasn't said (e.g. as a plain Bluetooth mouse). */
+        const val ASSUMED_SCREEN_WIDTH_PX = 1920
+
+        /** Turn speed used to describe acceleration: a quick 180 degrees per second. */
+        const val FAST_TURN_RAD_PER_S = Math.PI.toFloat()
         const val DEFAULT_ACCELERATION = 0.4f
         const val DEFAULT_SMOOTHING = 0.4f
         const val DEFAULT_DEAD_ZONE = 0.02f
@@ -62,7 +75,7 @@ data class AppSettings(
         const val DEFAULT_VIBRATION = 0.7f
         const val DEFAULT_LASER_RANGE = 30f
 
-        val SENSITIVITY_RANGE = 0.25f..3f
+        val POINTER_RANGE_DEG_RANGE = 10f..120f
         val ACCELERATION_RANGE = 0f..1.5f
         val SMOOTHING_RANGE = 0f..0.9f
         val DEAD_ZONE_RANGE = 0f..0.15f

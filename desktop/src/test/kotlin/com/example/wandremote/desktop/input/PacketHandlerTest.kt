@@ -5,6 +5,7 @@ import com.example.wandremote.shared.MouseButton
 import com.example.wandremote.shared.Packet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import javax.swing.SwingUtilities
 import kotlin.test.assertTrue
 
 class PacketHandlerTest {
@@ -60,7 +61,31 @@ class PacketHandlerTest {
         val state = AppState()
         state.zoomSpeed = 10f
         assertEquals(3f, state.zoomSpeed)
-        state.orbitSpeed = 0.01f
-        assertEquals(0.25f, state.orbitSpeed)
+    }
+
+    @Test
+    fun orientationUpdatesStateInPointerMode() {
+        val state = AppState()
+        val h = PacketHandler(state, FakeInput())
+        h.handle(Packet.Orientation(0f, 1f, 0f, 0f), FakeSource())
+        SwingUtilities.invokeAndWait {}
+        assertEquals(listOf(0f, 1f, 0f, 0f), state.orientation.toList())
+        h.reset()
+    }
+
+    @Test
+    fun disconnectResetsOrientationAndZoom() {
+        val state = AppState()
+        val src = FakeSource()
+        val h = PacketHandler(state, FakeInput())
+        h.handle(Packet.Orientation(0f, 1f, 0f, 0f), src)
+        h.handle(Packet.Zoom(5f), src)
+        SwingUtilities.invokeAndWait {}
+        assertTrue(state.zoom > 1f)
+        h.disconnected(src)
+        SwingUtilities.invokeAndWait {}
+        assertEquals(listOf(1f, 0f, 0f, 0f), state.orientation.toList())
+        assertEquals(1f, state.zoom)
+        h.reset()
     }
 }

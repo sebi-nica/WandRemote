@@ -34,8 +34,8 @@ The project has three parts:
   - **Arrow keys**: for slides.
   - **Laser button**: hold it to show a laser dot on the PC screen.
   - **Edit layout** (in the ⋮ menu): lets you move, reshape, resize, hide or flip every button.
-- **3D**: turn the phone to rotate a model in the PC app's 3D viewer, or in Blender. Hold to zoom, and recenter.
-- **Config**: cursor sensitivity, acceleration, smoothing, dead zone, scroll speed and laser range.
+- **3D**: turn the phone to rotate a model in the PC app's 3D viewer. Hold to zoom, and recenter. The viewer tab always shows the phone's live orientation and its current mode (Pointer / Laser / 3D control).
+- **Config**: cursor range and laser range (shown as how far you turn your hand to cross the screen), acceleration, smoothing, dead zone and scroll speed.
 - **Calibration**: measure the gyroscope's drift while the phone lies still; check and improve the compass accuracy.
 - **Settings**: vibration strength, and where to find the layout editor.
 - **Sensor debug**: live readings and graphs of every sensor the app uses.

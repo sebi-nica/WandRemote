@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +28,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
@@ -43,13 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.example.wandremote.desktop.AppState
-import com.example.wandremote.desktop.ViewerBackend
+import com.example.wandremote.desktop.ControlMode
+import com.example.wandremote.desktop.modeLabel
 import com.example.wandremote.desktop.ui.viewer.Viewer3D
-import com.example.wandremote.desktop.ui.viewer.ViewerControls
 import com.example.wandremote.shared.Protocol
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -104,7 +101,7 @@ private fun StatusSection(state: AppState) {
                 LabeledValue("Name", phone)
                 LabeledValue("Latency", if (state.latencyMs < 0) "—" else "${state.latencyMs} ms")
                 LabeledValue("Packet rate", "${state.packetRate} pkt/s")
-                LabeledValue("Mode", state.mode.label)
+                LabeledValue("Mode", state.modeLabel())
             }
         }
     }
@@ -139,36 +136,18 @@ private fun PairingSection(state: AppState) {
 
 @Composable
 private fun ViewerSection(state: AppState) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        ViewerBackend.entries.forEach { backend ->
-            Row(
-                Modifier.selectable(
-                    selected = state.viewerBackend == backend,
-                    onClick = { state.viewerBackend = backend },
-                    role = Role.RadioButton,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = state.viewerBackend == backend, onClick = null)
-                Spacer(Modifier.width(6.dp))
-                Text(backend.label)
-            }
-        }
+    val label = state.modeLabel()
+    val colors = MaterialTheme.colorScheme
+    val (bg, fg) = when {
+        state.phoneName == null -> colors.surfaceVariant to colors.onSurfaceVariant
+        state.mode == ControlMode.THREE_D -> colors.tertiaryContainer to colors.onTertiaryContainer
+        state.laserVisible -> colors.errorContainer to colors.onErrorContainer
+        else -> colors.primaryContainer to colors.onPrimaryContainer
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = { state.viewerOpen = true }) { Text("Open 3D viewer window") }
-        Text(
-            if (state.viewerBackend == ViewerBackend.BLENDER) {
-                "Blender emulation: orientation orbits with the middle mouse button, zoom scrolls the wheel."
-            } else {
-                "Mode: ${state.mode.label}"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(50)) {
+        Text(label, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.titleMedium)
     }
-    Viewer3D(state, Modifier.fillMaxWidth().height(300.dp))
-    ViewerControls(state)
+    Viewer3D(state, Modifier.fillMaxWidth().height(420.dp))
 }
 
 @Composable
@@ -179,16 +158,10 @@ private fun SettingsSection(state: AppState) {
         PortField("Discovery port", Protocol.DISCOVERY_PORT)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("3D mode", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        TextButton(onClick = { state.orbitSpeed = 1f; state.zoomSpeed = 1f }) { Text("Reset") }
+        Text("3D viewer", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton(onClick = { state.zoomSpeed = 1f }) { Text("Reset") }
     }
-    SpeedSlider("Blender orbit speed", state.orbitSpeed) { state.orbitSpeed = it }
     SpeedSlider("Zoom speed", state.zoomSpeed) { state.zoomSpeed = it }
-    Text(
-        "Orbit speed: how far Blender's view turns per degree you turn the phone.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable
@@ -201,7 +174,7 @@ private fun SpeedSlider(label: String, value: Float, onChange: (Float) -> Unit) 
             valueRange = AppState.MIN_SPEED..AppState.MAX_SPEED,
             modifier = Modifier.weight(1f),
         )
-        Text(String.format("%.2f", value).trimEnd('0').trimEnd('.') + "�", Modifier.width(56.dp))
+        Text(String.format("%.2f", value).trimEnd('0').trimEnd('.') + "×", Modifier.width(56.dp))
     }
 }
 

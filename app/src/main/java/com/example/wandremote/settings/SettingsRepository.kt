@@ -3,6 +3,7 @@ package com.example.wandremote.settings
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.wandremote.sensors.GyroBias
+import com.example.wandremote.sensors.PointerTuning
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,7 @@ class SettingsRepository(context: Context) {
     private fun load(): AppSettings {
         val d = AppSettings()
         return AppSettings(
-            sensitivity = prefs.getFloat(SENSITIVITY, d.sensitivity),
+            pointerRangeDeg = loadPointerRange(d.pointerRangeDeg),
             acceleration = prefs.getFloat(ACCELERATION, d.acceleration),
             smoothing = prefs.getFloat(SMOOTHING, d.smoothing),
             deadZone = prefs.getFloat(DEAD_ZONE, d.deadZone),
@@ -41,9 +42,19 @@ class SettingsRepository(context: Context) {
         ).coerced()
     }
 
+    /** The saved range, or one converted from the old sensitivity multiplier (same feel on a 1920 px screen). */
+    private fun loadPointerRange(default: Float): Float {
+        if (prefs.contains(POINTER_RANGE)) return prefs.getFloat(POINTER_RANGE, default)
+        if (!prefs.contains(OLD_SENSITIVITY)) return default
+        val sensitivity = prefs.getFloat(OLD_SENSITIVITY, 1f).coerceAtLeast(0.01f)
+        val radians = AppSettings.ASSUMED_SCREEN_WIDTH_PX / (PointerTuning.BASE_SENSITIVITY * sensitivity)
+        return Math.toDegrees(radians.toDouble()).toFloat()
+    }
+
     private fun save(s: AppSettings) {
         prefs.edit()
-            .putFloat(SENSITIVITY, s.sensitivity)
+            .putFloat(POINTER_RANGE, s.pointerRangeDeg)
+            .remove(OLD_SENSITIVITY)
             .putFloat(ACCELERATION, s.acceleration)
             .putFloat(SMOOTHING, s.smoothing)
             .putFloat(DEAD_ZONE, s.deadZone)
@@ -61,7 +72,8 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val FILE = "app_settings"
-        const val SENSITIVITY = "pointer_sensitivity"
+        const val OLD_SENSITIVITY = "pointer_sensitivity"
+        const val POINTER_RANGE = "pointer_range_deg"
         const val ACCELERATION = "pointer_acceleration"
         const val SMOOTHING = "pointer_smoothing"
         const val DEAD_ZONE = "pointer_dead_zone"

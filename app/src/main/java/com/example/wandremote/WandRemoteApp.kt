@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -73,6 +74,14 @@ fun WandRemoteApp() {
     DisposableEffect(keepAwake) {
         view.keepScreenOn = keepAwake
         onDispose { view.keepScreenOn = false }
+    }
+
+    // The PC app's 3D viewer always shows the phone: stream the live pose while in the foreground and connected to
+    // the PC app. The 3D screen sends its own orientation instead.
+    val livePose = connection.companionConnected && route != null && route != Routes.CONNECT && route != Routes.THREE_D
+    LifecycleResumeEffect(livePose) {
+        vm.setLivePose(livePose)
+        onPauseOrDispose { vm.setLivePose(false) }
     }
 
     // Connection lost while on a remote screen: a double buzz (the banner below says what happened). The short

@@ -9,8 +9,6 @@ import java.util.prefs.Preferences
 
 enum class ControlMode(val label: String) { POINTER("Pointer"), THREE_D("3D") }
 
-enum class ViewerBackend(val label: String) { BUILT_IN("Built-in preview"), BLENDER("Blender emulation") }
-
 /** Observable holder for everything the UI shows. Written from background threads only via the Swing EDT. */
 class AppState(private val prefs: Preferences? = null) {
     var phoneName by mutableStateOf<String?>(null)
@@ -27,23 +25,15 @@ class AppState(private val prefs: Preferences? = null) {
     var orientation by mutableStateOf(floatArrayOf(1f, 0f, 0f, 0f))
     /** 3D viewer zoom factor (1 = default), accumulated from Zoom packets. */
     var zoom by mutableStateOf(1f)
-    /** Whether the separate "WandRemote 3D" window is open. */
-    var viewerOpen by mutableStateOf(false)
     val localIp: String = findLocalIpv4()
 
     var laserVisible by mutableStateOf(false)
     var laserX by mutableStateOf(0.5f)
     var laserY by mutableStateOf(0.5f)
 
-    private var orbitSpeedState by mutableStateOf(loadSpeed(KEY_ORBIT_SPEED))
     private var zoomSpeedState by mutableStateOf(loadSpeed(KEY_ZOOM_SPEED))
 
-    /** Blender orbit sensitivity multiplier ([MIN_SPEED]..[MAX_SPEED], 1 = default). Persisted. */
-    var orbitSpeed: Float
-        get() = orbitSpeedState
-        set(v) { orbitSpeedState = v.coerceIn(MIN_SPEED, MAX_SPEED); save(KEY_ORBIT_SPEED, orbitSpeedState) }
-
-    /** Zoom multiplier for Blender wheel notches and the built-in viewer ([MIN_SPEED]..[MAX_SPEED]). Persisted. */
+    /** Zoom multiplier for the built-in 3D viewer ([MIN_SPEED]..[MAX_SPEED]). Persisted. */
     var zoomSpeed: Float
         get() = zoomSpeedState
         set(v) { zoomSpeedState = v.coerceIn(MIN_SPEED, MAX_SPEED); save(KEY_ZOOM_SPEED, zoomSpeedState) }
@@ -56,12 +46,10 @@ class AppState(private val prefs: Preferences? = null) {
     }
 
     var startMinimized by mutableStateOf(false)
-    var viewerBackend by mutableStateOf(ViewerBackend.BUILT_IN)
 
     companion object {
         const val MIN_SPEED = 0.25f
         const val MAX_SPEED = 3.0f
-        private const val KEY_ORBIT_SPEED = "orbitSpeed"
         private const val KEY_ZOOM_SPEED = "zoomSpeed"
 
         /** The per-user preferences node the real app stores its settings in. */
@@ -78,4 +66,12 @@ fun findLocalIpv4(): String = try {
         ?.hostAddress ?: "127.0.0.1"
 } catch (e: Exception) {
     "127.0.0.1"
+}
+
+/** What the phone is doing right now (shown on the Status and 3D viewer tabs). */
+fun AppState.modeLabel(): String = when {
+    phoneName == null -> "No phone connected"
+    mode == ControlMode.THREE_D -> "3D control"
+    laserVisible -> "Laser"
+    else -> "Pointer"
 }
