@@ -22,6 +22,9 @@ The project has three parts:
 | Vibration motor                     | Feedback on clicks, knob notches, arrow keys and layout editing.      |
 | Volume keys                         | Physical left/right click buttons.                                    |
 | Camera                              | Scanning the PC's pairing QR code.                                    |
+| Touchscreen (multi-touch)           | The Touchpad tab and all on-screen controls.                          |
+| Microphone                          | Voice typing (through Android's speech recognizer).                   |
+| Accelerometer (screen orientation)  | Turning the touchpad between portrait and landscape.                  |
 | Bluetooth                           | Acting as a Bluetooth mouse/keyboard, or linking to the PC app.       |
 
 ## Screens (phone)
@@ -33,11 +36,15 @@ The project has three parts:
   - **Left and right click buttons**.
   - **Arrow keys**: for slides.
   - **Laser button**: hold it to show a laser dot on the PC screen.
+  - **Voice typing button**: speak, and what you said is typed on the PC.
   - **Edit layout** (in the ⋮ menu): lets you move, reshape, resize, hide or flip every button.
+- **Touchpad**: the screen works like a laptop touchpad: move, tap to click, tap-and-drag, two-finger tap for
+  right click, two-finger scroll with momentum, pinch to zoom, and three-finger swipes (task view, desktop, switch
+  apps). Only the pad turns with the phone (portrait or landscape); tap the phone symbol to lock its orientation.
 - **3D**: turn the phone to rotate a model in the PC app's 3D viewer. Hold to zoom, and recenter. The viewer tab always shows the phone's live orientation and its current mode (Pointer / Laser / 3D control).
 - **Config**: cursor range and laser range (shown as how far you turn your hand to cross the screen), acceleration, smoothing, dead zone and scroll speed.
 - **Calibration**: measure the gyroscope's drift while the phone lies still; check and improve the compass accuracy.
-- **Settings**: vibration strength, and where to find the layout editor.
+- **Settings**: theme (Dark, Light, AMOLED dark, Cream), vibration strength, and where to find the layout editor.
 - **Sensor debug**: live readings and graphs of every sensor the app uses.
 
 ## Ways to connect
@@ -74,7 +81,7 @@ The emulator has no real gyroscope, so use a real phone with USB debugging turne
 - **Discovery**: the phone broadcasts `WANDREMOTE_DISCOVER` to UDP port 47800. The PC answers
   `WANDREMOTE_HERE|version|name|port`.
 - **Data**: small binary packets on UDP port 47801. Each packet is a magic byte `0x57`, then a type byte, then a
-  little-endian payload: move, button, scroll, key, laser, orientation, zoom, mode, ping/pong, hello/bye or
-  screen info.
+  little-endian payload: move, button, scroll, key, text, laser, orientation, zoom, mode, ping/pong, hello/bye
+  or screen info.
 - **Over Bluetooth (RFCOMM)**: the same packets, each with a 1-byte length prefix.
 - **Pairing QR code**: `wandremote://<pc-address>:<port>`. The phone's camera app can open it directly.
