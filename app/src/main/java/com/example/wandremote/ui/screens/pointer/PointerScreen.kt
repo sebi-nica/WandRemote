@@ -1,6 +1,12 @@
 package com.example.wandremote.ui.screens.pointer
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.view.KeyEvent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -156,6 +162,36 @@ fun PointerScreen(vm: WandViewModel) {
         }
     }
 
+    // Voice typing: Android's speech recognizer (its own dialog, so no microphone permission is needed here);
+    // whatever it hears is typed on the PC.
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val text = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (result.resultCode == Activity.RESULT_OK && text.isNotEmpty()) {
+            vm.typeText(text)
+            notify("Typed: $text")
+        }
+    }
+
+    fun startVoiceTyping() {
+        if (!isConnected) {
+            notify("Connect to a PC first")
+            return
+        }
+        haptics.pulse(15)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type on the PC")
+        try {
+            speech.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            notify("No speech recognition on this phone")
+        }
+    }
+
     val onPress by rememberUpdatedState<(ControlId) -> Unit> { id ->
         when (id) {
             ControlId.LEFT_CLICK -> setButton(MouseButton.LEFT, true)
@@ -163,7 +199,7 @@ fun PointerScreen(vm: WandViewModel) {
             ControlId.ARROW_LEFT, ControlId.ARROW_RIGHT, ControlId.ARROW_UP, ControlId.ARROW_DOWN ->
                 keyFor(id)?.let { setKey(it, true) }
             ControlId.LASER -> pressLaser()
-            ControlId.KNOB, ControlId.MOVE_TOGGLE -> Unit
+            ControlId.KNOB, ControlId.MOVE_TOGGLE, ControlId.VOICE -> Unit
         }
     }
     val onRelease by rememberUpdatedState<(ControlId, Boolean) -> Unit> { id, inside ->
@@ -177,6 +213,7 @@ fun PointerScreen(vm: WandViewModel) {
                 setMovement(!movementOn)
                 haptics.pulse(15)
             }
+            ControlId.VOICE -> if (inside) startVoiceTyping()
             ControlId.KNOB -> Unit
         }
     }

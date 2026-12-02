@@ -27,6 +27,9 @@ class AppState(private val prefs: Preferences? = null) {
     var zoom by mutableStateOf(1f)
     val localIp: String = findLocalIpv4()
 
+    /** Last text typed on the PC for the phone (voice typing), truncated for display; null if none. */
+    var lastTypedText by mutableStateOf<String?>(null)
+
     var laserVisible by mutableStateOf(false)
     var laserX by mutableStateOf(0.5f)
     var laserY by mutableStateOf(0.5f)

@@ -187,6 +187,17 @@ class WandViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Voice typing ----
+
+    private var nextTextId = 0
+
+    /** Types [text] on the PC (split into as many Text packets as needed). */
+    fun typeText(text: String) {
+        if (text.isEmpty()) return
+        nextTextId = (nextTextId + 1) and 0xFF
+        for (part in Packet.Text.split(nextTextId, text)) output.send(part)
+    }
+
     // ---- Laser pointer ----
 
     val aim = AimSensor(app)

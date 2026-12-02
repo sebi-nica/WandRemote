@@ -20,6 +20,11 @@ object HidMouseReport {
     const val BUTTON_RIGHT = 0x02
     const val BUTTON_MIDDLE = 0x04
 
+    const val MOD_CTRL = 0x01 // left control
+    const val MOD_SHIFT = 0x02 // left shift
+    const val MOD_ALT = 0x04 // left alt
+    const val MOD_GUI = 0x08 // left Windows key
+
     private fun b(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
     /** Mouse, Report ID 1: 3 buttons + 5 padding bits, X/Y/Wheel as relative signed 8-bit (-127..127). */
@@ -97,6 +102,19 @@ object HidMouseReport {
         RemoteKey.F5 -> 0x3E
         RemoteKey.ENTER -> 0x28
         RemoteKey.SPACE -> 0x2C
+        RemoteKey.TAB -> 0x2B
+        RemoteKey.BACKSPACE -> 0x2A
+        RemoteKey.D -> 0x07
+        RemoteKey.CTRL, RemoteKey.SHIFT, RemoteKey.ALT, RemoteKey.WIN -> 0 // modifiers, see [modifierBit]
+    }
+
+    /** Keyboard report modifier bit for CTRL/SHIFT/ALT/WIN, 0 for every other key. */
+    fun modifierBit(key: RemoteKey): Int = when (key) {
+        RemoteKey.CTRL -> MOD_CTRL
+        RemoteKey.SHIFT -> MOD_SHIFT
+        RemoteKey.ALT -> MOD_ALT
+        RemoteKey.WIN -> MOD_GUI
+        else -> 0
     }
 
     /** 8-byte keyboard report payload (without the report ID): modifiers, reserved, up to [MAX_KEYS] usages. */

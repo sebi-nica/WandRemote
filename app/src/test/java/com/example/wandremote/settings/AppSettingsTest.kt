@@ -76,4 +76,19 @@ class AppSettingsTest {
         assertEquals(90f, AppSettings(laserRangeDeg = 500f).coerced().laserRangeDeg, 0f)
         assertEquals(30f, AppSettings(laserRangeDeg = 60f).withDefaultTuning().laserRangeDeg, 0f)
     }
+
+    @Test
+    fun themeDefaultsToDarkAndSurvivesDefaultTuning() {
+        assertEquals(AppTheme.DARK, AppSettings().theme)
+        val s = AppSettings(theme = AppTheme.CREAM, touchpadSpeed = 2f).withDefaultTuning()
+        assertEquals(AppTheme.CREAM, s.theme)
+        assertEquals(AppSettings.DEFAULT_TOUCHPAD_SPEED, s.touchpadSpeed, 0f)
+    }
+
+    @Test
+    fun touchpadSpeedIsCoerced() {
+        assertEquals(AppSettings.TOUCHPAD_SPEED_RANGE.start, AppSettings(touchpadSpeed = 0f).coerced().touchpadSpeed, 0f)
+        assertEquals(AppSettings.TOUCHPAD_SPEED_RANGE.endInclusive, AppSettings(touchpadSpeed = 9f).coerced().touchpadSpeed, 0f)
+        assertEquals(1f, AppSettings.DEFAULT_TOUCHPAD_SPEED, 0f)
+    }
 }

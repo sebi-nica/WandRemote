@@ -10,6 +10,7 @@ import com.example.wandremote.shared.RemoteKey
 import com.example.wandremote.shared.RemoteMode
 import java.awt.GraphicsEnvironment
 import java.awt.event.KeyEvent
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.SwingUtilities
 import kotlin.math.pow
@@ -38,6 +39,18 @@ class PacketHandler(
     private var accX = 0f
     private var accY = 0f
     private var accScroll = 0f
+    private var accScrollX = 0f
+    private var accZoom = 0f
+
+    private class PendingText(val count: Int, val startNanos: Long) {
+        val parts = arrayOfNulls<String>(count)
+        var received = 0
+    }
+
+    private val pendingTexts = HashMap<Int, PendingText>()
+
+    /** Typing runs here so the receiver thread keeps reading packets; one thread keeps messages in order. */
+    private val typer = Executors.newSingleThreadExecutor { r -> Thread(r, "wand-typer").apply { isDaemon = true } }
 
     /** Buttons currently held down by the phone, released on disconnect so nothing stays stuck. */
     private val heldButtons = java.util.Collections.synchronizedSet(mutableSetOf<MouseButton>())
@@ -75,13 +88,20 @@ class PacketHandler(
                 input.release(packet.button)
             }
             is Packet.Scroll -> {
-                accScroll += packet.dy
+                if (!packet.dy.isNaN()) accScroll += packet.dy
                 val n = accScroll.toInt()
                 if (n != 0) {
                     accScroll -= n
                     input.scroll(n.toFloat())
                 }
+                if (!packet.dx.isNaN()) accScrollX += packet.dx
+                val nx = accScrollX.toInt()
+                if (nx != 0) {
+                    accScrollX -= nx
+                    input.scrollHorizontal(nx)
+                }
             }
+            is Packet.Text -> handleText(packet)
             is Packet.Laser -> ui {
                 state.laserVisible = packet.on
                 state.laserX = packet.x
@@ -99,7 +119,16 @@ class PacketHandler(
                 }
                 ui { state.mode = mode }
             }
-            is Packet.Zoom -> if (!packet.amount.isNaN()) {
+            is Packet.Zoom -> if (packet.amount.isNaN()) {
+                // ignore
+            } else if (state.mode != ControlMode.THREE_D) {
+                accZoom += packet.amount.coerceIn(-50f, 50f)
+                val n = accZoom.toInt()
+                if (n != 0) {
+                    accZoom -= n
+                    input.zoomWheel(n)
+                }
+            } else {
                 val factor = ZOOM_PER_STEP.pow((packet.amount * state.zoomSpeed).coerceIn(-50f, 50f))
                 ui { state.zoom = (state.zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
             }
@@ -107,14 +136,36 @@ class PacketHandler(
                 val code = keyCode(packet.key)
                 if (packet.pressed) {
                     heldKeys += code
-                    input.keyPress(code)
+                    runCatching { input.keyPress(code) }
                 } else {
                     heldKeys -= code
-                    input.keyRelease(code)
+                    runCatching { input.keyRelease(code) }
                 }
             }
             is Packet.Pong, is Packet.Hello, is Packet.ScreenInfo, Packet.Bye -> Unit
         }
+    }
+
+    /** Collects Text parts per message id and queues the typing once all parts are there. */
+    private fun handleText(packet: Packet.Text) {
+        val now = System.nanoTime()
+        pendingTexts.values.removeAll { now - it.startNanos > TEXT_TIMEOUT_NANOS }
+        if (packet.count !in 1..Packet.Text.MAX_PARTS || packet.part !in 0 until packet.count) return
+        var entry = pendingTexts[packet.id]
+        if (entry == null || entry.count != packet.count) {
+            entry = PendingText(packet.count, now)
+            pendingTexts[packet.id] = entry
+        }
+        if (entry.parts[packet.part] != null) return // duplicate
+        entry.parts[packet.part] = packet.text
+        entry.received++
+        if (entry.received < entry.count) return
+        pendingTexts.remove(packet.id)
+        val text = entry.parts.joinToString("")
+        if (text.isEmpty()) return
+        val shown = if (text.length > 60) text.take(60) + "…" else text
+        ui { state.lastTypedText = shown }
+        typer.execute { runCatching { input.typeText(text) } }
     }
 
     /** The transport behind [source] closed (stream EOF/error); treated like a Bye. */
@@ -164,11 +215,18 @@ class PacketHandler(
         RemoteKey.F5 -> KeyEvent.VK_F5
         RemoteKey.ENTER -> KeyEvent.VK_ENTER
         RemoteKey.SPACE -> KeyEvent.VK_SPACE
+        RemoteKey.TAB -> KeyEvent.VK_TAB
+        RemoteKey.BACKSPACE -> KeyEvent.VK_BACK_SPACE
+        RemoteKey.CTRL -> KeyEvent.VK_CONTROL
+        RemoteKey.SHIFT -> KeyEvent.VK_SHIFT
+        RemoteKey.ALT -> KeyEvent.VK_ALT
+        RemoteKey.WIN -> KeyEvent.VK_WINDOWS
+        RemoteKey.D -> KeyEvent.VK_D
     }
 
     private fun releaseHeldButtons() {
         val keys = synchronized(heldKeys) { heldKeys.toList().also { heldKeys.clear() } }
-        keys.forEach { input.keyRelease(it) }
+        keys.forEach { runCatching { input.keyRelease(it) } }
         val held = synchronized(heldButtons) { heldButtons.toList().also { heldButtons.clear() } }
         held.forEach { input.release(it) }
     }
@@ -184,5 +242,8 @@ class PacketHandler(
     private companion object {
         /** Viewer zoom factor per Zoom step. */
         const val ZOOM_PER_STEP = 1.1f
+
+        /** Incomplete Text messages are dropped after this long. */
+        const val TEXT_TIMEOUT_NANOS = 3_000_000_000L
     }
 }

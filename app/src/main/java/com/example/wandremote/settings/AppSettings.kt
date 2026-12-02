@@ -3,6 +3,14 @@ package com.example.wandremote.settings
 import com.example.wandremote.sensors.GyroBias
 import com.example.wandremote.sensors.PointerTuning
 
+/** Selectable app color themes. */
+enum class AppTheme(val displayName: String) {
+    DARK("Dark"),
+    LIGHT("Light"),
+    AMOLED_DARK("AMOLED dark"),
+    CREAM("Cream"),
+}
+
 /** User-adjustable options, persisted by [SettingsRepository]. Always valid after [coerced]. */
 data class AppSettings(
     /** Slow hand turn (degrees) that moves the cursor from the left edge of the PC screen to the right edge. */
@@ -24,6 +32,9 @@ data class AppSettings(
     val gyroBias: GyroBias = GyroBias.ZERO,
     /** Epoch millis of the last gyro bias calibration, 0 if never. */
     val gyroBiasTimeMs: Long = 0L,
+    val theme: AppTheme = AppTheme.DARK,
+    /** Speed multiplier of the touchpad cursor. */
+    val touchpadSpeed: Float = DEFAULT_TOUCHPAD_SPEED,
 ) {
     fun coerced() = copy(
         pointerRangeDeg = pointerRangeDeg.coerceIn(POINTER_RANGE_DEG_RANGE),
@@ -33,6 +44,7 @@ data class AppSettings(
         scrollDegreesPerNotch = scrollDegreesPerNotch.coerceIn(DEGREES_PER_NOTCH_RANGE),
         laserRangeDeg = laserRangeDeg.coerceIn(LASER_RANGE_DEG_RANGE),
         vibrationStrength = vibrationStrength.coerceIn(0f, 1f),
+        touchpadSpeed = touchpadSpeed.coerceIn(TOUCHPAD_SPEED_RANGE),
     )
 
     /**
@@ -55,6 +67,7 @@ data class AppSettings(
         scrollDegreesPerNotch = DEFAULT_DEGREES_PER_NOTCH,
         invertScroll = false,
         laserRangeDeg = DEFAULT_LASER_RANGE,
+        touchpadSpeed = DEFAULT_TOUCHPAD_SPEED,
     )
 
     /** Degrees a quick turn ([FAST_TURN_RAD_PER_S]) needs to cross the screen, with the current acceleration. */
@@ -74,6 +87,7 @@ data class AppSettings(
         const val DEFAULT_DEGREES_PER_NOTCH = 24f
         const val DEFAULT_VIBRATION = 0.7f
         const val DEFAULT_LASER_RANGE = 30f
+        const val DEFAULT_TOUCHPAD_SPEED = 1f
 
         val POINTER_RANGE_DEG_RANGE = 10f..120f
         val ACCELERATION_RANGE = 0f..1.5f
@@ -81,5 +95,6 @@ data class AppSettings(
         val DEAD_ZONE_RANGE = 0f..0.15f
         val DEGREES_PER_NOTCH_RANGE = 10f..60f
         val LASER_RANGE_DEG_RANGE = 10f..90f
+        val TOUCHPAD_SPEED_RANGE = 0.3f..3f
     }
 }

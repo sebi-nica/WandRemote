@@ -39,6 +39,8 @@ class SettingsRepository(context: Context) {
                 prefs.getFloat(BIAS_Z, 0f),
             ),
             gyroBiasTimeMs = prefs.getLong(BIAS_TIME, 0L),
+            theme = AppTheme.values().firstOrNull { it.name == prefs.getString(THEME, null) } ?: d.theme,
+            touchpadSpeed = prefs.getFloat(TOUCHPAD_SPEED, d.touchpadSpeed),
         ).coerced()
     }
 
@@ -67,6 +69,8 @@ class SettingsRepository(context: Context) {
             .putFloat(BIAS_Y, s.gyroBias.y)
             .putFloat(BIAS_Z, s.gyroBias.z)
             .putLong(BIAS_TIME, s.gyroBiasTimeMs)
+            .putString(THEME, s.theme.name)
+            .putFloat(TOUCHPAD_SPEED, s.touchpadSpeed)
             .apply()
     }
 
@@ -86,5 +90,7 @@ class SettingsRepository(context: Context) {
         const val BIAS_Y = "gyro_bias_y"
         const val BIAS_Z = "gyro_bias_z"
         const val BIAS_TIME = "gyro_bias_time_ms"
+        const val THEME = "app_theme"
+        const val TOUCHPAD_SPEED = "touchpad_speed"
     }
 }

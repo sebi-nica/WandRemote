@@ -50,6 +50,7 @@ import com.example.wandremote.ui.screens.calibration.CalibrationScreen
 import com.example.wandremote.ui.screens.connect.ConnectScreen
 import com.example.wandremote.ui.screens.debug.SensorDebugScreen
 import com.example.wandremote.ui.screens.pointer.PointerScreen
+import com.example.wandremote.ui.screens.touchpad.TouchpadScreen
 import com.example.wandremote.ui.screens.settings.SettingsScreen
 import com.example.wandremote.ui.screens.threed.ThreeDScreen
 import com.example.wandremote.ui.screens.config.ConfigScreen
@@ -213,6 +214,7 @@ fun WandRemoteApp() {
                     })
                 }
                 composable(Routes.POINTER) { PointerScreen(vm) }
+                composable(Routes.TOUCHPAD) { TouchpadScreen(vm) }
                 composable(Routes.CONFIG) { ConfigScreen(vm) }
                 composable(Routes.THREE_D) { ThreeDScreen(vm) }
                 composable(Routes.CALIBRATION) { CalibrationScreen(vm) }

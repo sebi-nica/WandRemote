@@ -82,9 +82,27 @@ class HidMouseReportTest {
         assertEquals(0x28, HidMouseReport.keyUsage(RemoteKey.ENTER))
         assertEquals(0x2C, HidMouseReport.keyUsage(RemoteKey.SPACE))
         // Every usage fits the descriptor's logical maximum (0x65) and none is duplicated.
-        val all = RemoteKey.entries.map(HidMouseReport::keyUsage)
+        assertEquals(0x2B, HidMouseReport.keyUsage(RemoteKey.TAB))
+        assertEquals(0x2A, HidMouseReport.keyUsage(RemoteKey.BACKSPACE))
+        assertEquals(0x07, HidMouseReport.keyUsage(RemoteKey.D))
+        // Every non-modifier usage fits the descriptor's logical maximum (0x65) and none is duplicated.
+        val all = RemoteKey.entries.filter { HidMouseReport.modifierBit(it) == 0 }.map(HidMouseReport::keyUsage)
         assertTrue(all.all { it in 1..0x65 })
         assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
+    fun modifierKeysArePackedAsBits() {
+        assertEquals(0x01, HidMouseReport.modifierBit(RemoteKey.CTRL))
+        assertEquals(0x02, HidMouseReport.modifierBit(RemoteKey.SHIFT))
+        assertEquals(0x04, HidMouseReport.modifierBit(RemoteKey.ALT))
+        assertEquals(0x08, HidMouseReport.modifierBit(RemoteKey.WIN))
+        assertEquals(0, HidMouseReport.modifierBit(RemoteKey.TAB))
+        val mods = HidMouseReport.modifierBit(RemoteKey.WIN) or HidMouseReport.modifierBit(RemoteKey.CTRL)
+        assertArrayEquals(
+            byteArrayOf(0x09, 0, 0x2B, 0, 0, 0, 0, 0),
+            HidMouseReport.packKeyboard(mods, listOf(HidMouseReport.keyUsage(RemoteKey.TAB))),
+        )
     }
 
     @Test

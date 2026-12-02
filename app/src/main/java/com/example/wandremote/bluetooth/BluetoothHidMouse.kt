@@ -68,6 +68,14 @@ class BluetoothHidMouse(context: Context) : PacketSink {
     private val accX = FractionAccumulator()
     private val accY = FractionAccumulator()
     private val wheel = WheelAccumulator()
+    private val hWheel = WheelAccumulator()
+    private val zoomWheel = WheelAccumulator() // fed with +zoom in; negated on use to get a "wheel up" step count
+    private var modifiers = 0 // HID modifier bits held by the user (CTRL/SHIFT/ALT/WIN)
+    private val textAssembler = TextAssembler({ System.currentTimeMillis() })
+
+    private companion object {
+        const val KEY_GAP_MS = 8L
+    }
 
     private val callback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
@@ -224,8 +232,9 @@ class BluetoothHidMouse(context: Context) : PacketSink {
                 buttons = 0
                 sendReport(0, 0, 0)
             }
-            if (pressedKeys.isNotEmpty()) {
+            if (pressedKeys.isNotEmpty() || modifiers != 0) {
                 pressedKeys.clear()
+                modifiers = 0
                 sendKeyboardReport()
             }
         }
@@ -253,25 +262,78 @@ class BluetoothHidMouse(context: Context) : PacketSink {
                     }
                 }
                 is Packet.Scroll -> {
-                    var left = wheel.add(packet.dy)
-                    while (left != 0) {
-                        val c = left.coerceIn(-HidMouseReport.MAX_DELTA, HidMouseReport.MAX_DELTA)
-                        sendReport(0, 0, c)
-                        left -= c
-                    }
+                    sendWheel(wheel.add(packet.dy))
+                    // No horizontal wheel in the descriptor: Shift + wheel, like Windows apps expect.
+                    // Packet dx > 0 scrolls right, which is the same sign as scrolling down (negative HID wheel).
+                    val h = hWheel.add(packet.dx)
+                    if (h != 0) withModifier(HidMouseReport.MOD_SHIFT) { sendWheel(h) }
+                }
+                is Packet.Zoom -> {
+                    val notches = -zoomWheel.add(packet.amount) // zoom in = wheel up (positive HID wheel)
+                    if (notches != 0) withModifier(HidMouseReport.MOD_CTRL) { sendWheel(notches) }
                 }
                 is Packet.Key -> {
-                    val usage = HidMouseReport.keyUsage(packet.key)
-                    val changed = if (packet.pressed) {
-                        !pressedKeys.contains(usage) && pressedKeys.add(usage)
+                    val bit = HidMouseReport.modifierBit(packet.key)
+                    if (bit != 0) {
+                        val next = if (packet.pressed) modifiers or bit else modifiers and bit.inv()
+                        if (next != modifiers) {
+                            modifiers = next
+                            sendKeyboardReport()
+                        }
                     } else {
-                        pressedKeys.remove(usage)
+                        val usage = HidMouseReport.keyUsage(packet.key)
+                        val changed = if (packet.pressed) {
+                            !pressedKeys.contains(usage) && pressedKeys.add(usage)
+                        } else {
+                            pressedKeys.remove(usage)
+                        }
+                        if (changed) sendKeyboardReport()
                     }
-                    if (changed) sendKeyboardReport()
+                }
+                is Packet.Text -> {
+                    val text = textAssembler.add(packet.id, packet.part, packet.count, packet.text)
+                    if (text != null) typeText(text)
                 }
                 else -> Unit
             }
         }
+    }
+
+    /** Executor thread only. Sends wheel steps (HID sign: positive = up), split into <= 127 chunks. */
+    private fun sendWheel(steps: Int) {
+        var left = steps
+        while (left != 0) {
+            val c = left.coerceIn(-HidMouseReport.MAX_DELTA, HidMouseReport.MAX_DELTA)
+            sendReport(0, 0, c)
+            left -= c
+        }
+    }
+
+    /** Executor thread only. Runs [block] with [bit] temporarily added to the held modifiers (unless already held). */
+    private inline fun withModifier(bit: Int, block: () -> Unit) {
+        if (modifiers and bit != 0) {
+            block()
+            return
+        }
+        modifiers = modifiers or bit
+        sendKeyboardReport()
+        block()
+        modifiers = modifiers and bit.inv()
+        sendKeyboardReport()
+    }
+
+    /** Executor thread only. Types [text] with only its own Shift, then restores the user's held keys. */
+    private fun typeText(text: String) {
+        val strokes = hidKeystrokesFor(text)
+        if (strokes.isEmpty()) return
+        for ((usage, shift) in strokes) {
+            if (!isConnected) return
+            sendRawKeyboard(if (shift) HidMouseReport.MOD_SHIFT else 0, listOf(usage))
+            Thread.sleep(KEY_GAP_MS)
+            sendRawKeyboard(0, emptyList())
+            Thread.sleep(KEY_GAP_MS)
+        }
+        sendKeyboardReport()
     }
 
     /** Executor thread only. */
@@ -287,12 +349,15 @@ class BluetoothHidMouse(context: Context) : PacketSink {
     }
 
     /** Executor thread only. */
-    private fun sendKeyboardReport() {
+    private fun sendKeyboardReport() = sendRawKeyboard(modifiers, pressedKeys)
+
+    /** Executor thread only. */
+    private fun sendRawKeyboard(mods: Int, keys: List<Int>) {
         val hid = hidDevice ?: return
         val dev = host ?: return
         if (!hasPermission()) return
         try {
-            hid.sendReport(dev, HidMouseReport.KEYBOARD_REPORT_ID, HidMouseReport.packKeyboard(0, pressedKeys))
+            hid.sendReport(dev, HidMouseReport.KEYBOARD_REPORT_ID, HidMouseReport.packKeyboard(mods, keys))
         } catch (e: SecurityException) {
             // permission revoked while running
         }
@@ -309,9 +374,13 @@ class BluetoothHidMouse(context: Context) : PacketSink {
                 host = device
                 buttons = 0
                 pressedKeys.clear()
+                modifiers = 0
                 accX.reset()
                 accY.reset()
                 wheel.reset()
+                hWheel.reset()
+                zoomWheel.reset()
+                textAssembler.clear()
                 isConnected = true
                 _state.value = BluetoothHidState.Connected(name)
             }
@@ -329,7 +398,10 @@ class BluetoothHidMouse(context: Context) : PacketSink {
         host = null
         buttons = 0
         try {
-            executor.execute { pressedKeys.clear() } // the key list belongs to the executor thread
+            executor.execute { // key state belongs to the executor thread
+                pressedKeys.clear()
+                modifiers = 0
+            }
         } catch (e: java.util.concurrent.RejectedExecutionException) {
             // already shut down
         }

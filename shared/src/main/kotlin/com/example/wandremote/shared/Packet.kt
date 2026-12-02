@@ -18,7 +18,8 @@ enum class PacketType(val id: Byte) {
     SET_MODE(12),
     ZOOM(13),
     KEY(14),
-    SCREEN_INFO(15);
+    SCREEN_INFO(15),
+    TEXT(16);
 
     companion object {
         private val byId = entries.associateBy { it.id }
@@ -36,7 +37,14 @@ enum class MouseButton(val id: Byte) {
 
 /** Keyboard keys the phone can press on the PC. */
 enum class RemoteKey(val id: Byte) {
-    LEFT(0), RIGHT(1), UP(2), DOWN(3), PAGE_UP(4), PAGE_DOWN(5), ESCAPE(6), F5(7), ENTER(8), SPACE(9);
+    LEFT(0), RIGHT(1), UP(2), DOWN(3), PAGE_UP(4), PAGE_DOWN(5), ESCAPE(6), F5(7), ENTER(8), SPACE(9),
+    TAB(10), BACKSPACE(11),
+
+    // Modifiers, held with press/release around another key for shortcuts (e.g. WIN down, TAB tap, WIN up).
+    CTRL(12), SHIFT(13), ALT(14), WIN(15),
+
+    /** The D key (Win+D = show desktop). */
+    D(16);
 
     companion object {
         fun fromId(id: Byte): RemoteKey? = entries.firstOrNull { it.id == id }
@@ -60,7 +68,7 @@ sealed class Packet(val type: PacketType) {
     /** Button press/release (a click is press + release). */
     data class Button(val button: MouseButton, val pressed: Boolean) : Packet(PacketType.BUTTON)
 
-    /** Scroll amount in wheel notches (fractional allowed). */
+    /** Scroll amount in wheel notches (fractional allowed). [dy] > 0 scrolls down, [dx] > 0 scrolls right. */
     data class Scroll(val dx: Float, val dy: Float) : Packet(PacketType.SCROLL)
 
     /** Full device orientation as a unit quaternion (3D mode). */
@@ -82,7 +90,10 @@ sealed class Packet(val type: PacketType) {
     /** Sent by the phone when the user switches mode (and with each Hello, so the PC stays in sync). */
     data class SetMode(val mode: RemoteMode) : Packet(PacketType.SET_MODE)
 
-    /** 3D mode zoom: positive = zoom in, in arbitrary steps (fractional allowed). */
+    /**
+     * Zoom: positive = zoom in, in steps of about one wheel notch (fractional allowed). In 3D mode it zooms the PC's
+     * 3D viewer; otherwise (touchpad pinch) the PC zooms the app under the cursor (Ctrl + wheel).
+     */
     data class Zoom(val amount: Float) : Packet(PacketType.ZOOM)
 
     /** Key press/release (a tap is press + release), e.g. arrow keys for slides. */
@@ -90,6 +101,41 @@ sealed class Packet(val type: PacketType) {
 
     /** PC → phone (reply to Hello): size of the PC's primary screen, so the phone knows its aspect ratio. */
     data class ScreenInfo(val widthPx: Int, val heightPx: Int) : Packet(PacketType.SCREEN_INFO)
+
+    /**
+     * Part [part] (0-based) of [count] parts of text message [id] to type on the PC (e.g. voice typing). Text longer
+     * than [MAX_TEXT_BYTES] of UTF-8 is split with [Text.split]; the PC types the message once all parts arrived.
+     */
+    data class Text(val id: Int, val part: Int, val count: Int, val text: String) : Packet(PacketType.TEXT) {
+        companion object {
+            const val MAX_TEXT_BYTES = 56
+            const val MAX_PARTS = 255
+
+            /** [message] as Text packets of at most [MAX_TEXT_BYTES] UTF-8 bytes each (never splitting a character). */
+            fun split(id: Int, message: String): List<Text> {
+                val chunks = ArrayList<String>()
+                val sb = StringBuilder()
+                var bytes = 0
+                var i = 0
+                while (i < message.length) {
+                    val cp = message.codePointAt(i)
+                    val ch = String(Character.toChars(cp))
+                    val n = ch.toByteArray(Charsets.UTF_8).size
+                    if (bytes + n > MAX_TEXT_BYTES) {
+                        chunks += sb.toString()
+                        sb.clear()
+                        bytes = 0
+                    }
+                    sb.append(ch)
+                    bytes += n
+                    i += Character.charCount(cp)
+                }
+                if (sb.isNotEmpty()) chunks += sb.toString()
+                val parts = chunks.take(MAX_PARTS)
+                return parts.mapIndexed { index, chunk -> Text(id and 0xFF, index, parts.size, chunk) }
+            }
+        }
+    }
 }
 
 /** Binary encoding: [MAGIC][type][payload...], little-endian. */
@@ -117,6 +163,12 @@ object PacketCodec {
             is Packet.Zoom -> buf.putFloat(packet.amount)
             is Packet.Key -> buf.put(packet.key.id).put(if (packet.pressed) 1 else 0)
             is Packet.ScreenInfo -> buf.putInt(packet.widthPx).putInt(packet.heightPx)
+            is Packet.Text -> {
+                val bytes = packet.text.toByteArray(Charsets.UTF_8)
+                require(bytes.size <= Packet.Text.MAX_TEXT_BYTES) { "text part too long" }
+                buf.put(packet.id.toByte()).put(packet.part.toByte()).put(packet.count.toByte())
+                    .put(bytes.size.toByte()).put(bytes)
+            }
         }
         return buf.array().copyOf(buf.position())
     }
@@ -147,6 +199,15 @@ object PacketCodec {
                 PacketType.ZOOM -> Packet.Zoom(buf.float)
                 PacketType.KEY -> Packet.Key(RemoteKey.fromId(buf.get()) ?: return null, buf.get() != 0.toByte())
                 PacketType.SCREEN_INFO -> Packet.ScreenInfo(buf.int, buf.int)
+                PacketType.TEXT -> {
+                    val id = buf.get().toInt() and 0xFF
+                    val part = buf.get().toInt() and 0xFF
+                    val count = buf.get().toInt() and 0xFF
+                    val len = buf.get().toInt() and 0xFF
+                    if (len > Packet.Text.MAX_TEXT_BYTES || count == 0 || part >= count) return null
+                    val bytes = ByteArray(len).also { buf.get(it) }
+                    Packet.Text(id, part, count, String(bytes, Charsets.UTF_8))
+                }
             }
         } catch (e: java.nio.BufferUnderflowException) {
             null

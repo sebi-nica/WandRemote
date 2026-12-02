@@ -102,6 +102,7 @@ private fun StatusSection(state: AppState) {
                 LabeledValue("Latency", if (state.latencyMs < 0) "—" else "${state.latencyMs} ms")
                 LabeledValue("Packet rate", "${state.packetRate} pkt/s")
                 LabeledValue("Mode", state.modeLabel())
+                state.lastTypedText?.let { LabeledValue("Last typed", it) }
             }
         }
     }

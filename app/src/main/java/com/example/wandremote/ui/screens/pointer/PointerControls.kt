@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.outlined.Mouse
 import androidx.compose.material3.ColorScheme
@@ -177,6 +178,7 @@ internal class ControlDrawing(
     val measurer: TextMeasurer,
     val mouseOn: Painter,
     val mouseOff: Painter,
+    val mic: Painter,
 )
 
 @Composable
@@ -184,7 +186,8 @@ internal fun rememberControlDrawing(): ControlDrawing {
     val measurer = rememberTextMeasurer()
     val mouseOn = rememberVectorPainter(Icons.Filled.Mouse)
     val mouseOff = rememberVectorPainter(Icons.Outlined.Mouse)
-    return ControlDrawing(MaterialTheme.colorScheme, MaterialTheme.typography, measurer, mouseOn, mouseOff)
+    val mic = rememberVectorPainter(Icons.Filled.Mic)
+    return ControlDrawing(MaterialTheme.colorScheme, MaterialTheme.typography, measurer, mouseOn, mouseOff, mic)
 }
 
 /** Draws every visible control of [layout], in list order (later = on top). Shared by the screen and the editor. */
@@ -221,6 +224,7 @@ internal fun DrawScope.drawLayout(
             }
             ControlId.ARROW_LEFT, ControlId.ARROW_RIGHT, ControlId.ARROW_UP, ControlId.ARROW_DOWN ->
                 drawArrowGlyph(spec.id, shape, colors.content, w, h)
+            ControlId.VOICE -> drawIcon(shape, d.mic, colors.content, w, h)
             else -> drawLabel(spec, colors.content, d.measurer, d.typography, w, h)
         }
     }
@@ -254,6 +258,9 @@ private fun controlColors(
         ControlId.ARROW_LEFT, ControlId.ARROW_RIGHT, ControlId.ARROW_UP, ControlId.ARROW_DOWN ->
             if (on) ControlColors(scheme.primary, scheme.onPrimary, null)
             else ControlColors(scheme.secondaryContainer, scheme.onSecondaryContainer, null)
+        ControlId.VOICE ->
+            if (on) ControlColors(scheme.tertiary, scheme.onTertiary, null)
+            else ControlColors(scheme.tertiaryContainer, scheme.onTertiaryContainer, null)
     }
 }
 

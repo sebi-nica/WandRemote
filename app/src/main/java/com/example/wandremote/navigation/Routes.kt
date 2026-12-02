@@ -2,6 +2,7 @@ package com.example.wandremote.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -9,6 +10,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 object Routes {
     const val CONNECT = "connect"
     const val POINTER = "pointer"
+    const val TOUCHPAD = "touchpad"
     const val CONFIG = "config"
     const val THREE_D = "threed"
     const val CALIBRATION = "calibration"
@@ -17,6 +19,7 @@ object Routes {
 
     fun title(route: String?): String = when (route) {
         POINTER -> "Pointer"
+        TOUCHPAD -> "Touchpad"
         CONFIG -> "Config"
         THREE_D -> "3D"
         CALIBRATION -> "Calibration"
@@ -28,6 +31,7 @@ object Routes {
 
 enum class ModeDestination(val route: String, val label: String, val icon: ImageVector) {
     Pointer(Routes.POINTER, "Pointer", Icons.Default.Mouse),
+    Touchpad(Routes.TOUCHPAD, "Touchpad", Icons.Default.TouchApp),
     ThreeD(Routes.THREE_D, "3D", Icons.Default.ViewInAr),
     Config(Routes.CONFIG, "Config", Icons.Default.Tune),
 }

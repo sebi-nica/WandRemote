@@ -86,6 +86,16 @@ fun ConfigScreen(vm: WandViewModel) {
             Hint("Turns slower than this are ignored, so the cursor stays still while you hold the phone still.")
         }
 
+        SectionCard("Touchpad") {
+            LabeledSlider(
+                "Touchpad speed", settings.touchpadSpeed,
+                { v -> vm.updateSettings { copy(touchpadSpeed = v) } },
+                valueRange = AppSettings.TOUCHPAD_SPEED_RANGE,
+                valueText = { "%.1f×".format(it) },
+            )
+            Hint("How far the cursor moves per swipe on the Touchpad tab. Quick swipes always go further.")
+        }
+
         SectionCard("Laser") {
             val range = settings.laserRangeDeg.roundToInt()
             LabeledSlider(

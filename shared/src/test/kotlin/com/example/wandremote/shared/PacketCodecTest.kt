@@ -23,6 +23,10 @@ class PacketCodecTest {
         Packet.Zoom(-0.5f),
         Packet.Key(RemoteKey.LEFT, pressed = true),
         Packet.Key(RemoteKey.F5, pressed = false),
+        Packet.Key(RemoteKey.WIN, pressed = true),
+        Packet.Key(RemoteKey.D, pressed = false),
+        Packet.Text(7, 0, 2, "hello, ăîșț 👋"),
+        Packet.Text(255, 1, 2, ""),
     )
 
     @Test
@@ -47,5 +51,29 @@ class PacketCodecTest {
         assertNull(PacketCodec.decode(byteArrayOf(Protocol.MAGIC, 99)))
         val move = PacketCodec.encode(Packet.Move(1f, 2f))
         assertNull(PacketCodec.decode(move, move.size - 1))
+    }
+
+    @Test
+    fun textSplitsAtCharacterBoundariesAndFits() {
+        val message = "Salut! " + "ăîșțâ".repeat(30) + " 👋👋 end"
+        val parts = Packet.Text.split(300, message)
+        assertEquals(message, parts.joinToString("") { it.text })
+        for ((i, p) in parts.withIndex()) {
+            assertEquals(44, p.id) // 300 and 0xFF
+            assertEquals(i, p.part)
+            assertEquals(parts.size, p.count)
+            assert(p.text.toByteArray(Charsets.UTF_8).size <= Packet.Text.MAX_TEXT_BYTES)
+            val bytes = PacketCodec.encode(p)
+            assert(bytes.size <= PacketCodec.MAX_SIZE)
+            assertEquals(p, PacketCodec.decode(bytes))
+        }
+        assertEquals(emptyList(), Packet.Text.split(1, ""))
+    }
+
+    @Test
+    fun textWithBadPartNumbersIsRejected() {
+        val bytes = PacketCodec.encode(Packet.Text(1, 0, 1, "a"))
+        bytes[4] = 0 // count = 0
+        assertNull(PacketCodec.decode(bytes))
     }
 }

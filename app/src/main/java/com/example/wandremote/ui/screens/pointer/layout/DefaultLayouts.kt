@@ -10,6 +10,7 @@ package com.example.wandremote.ui.screens.pointer.layout
  *    half) and, above the ring at the screen edge, the movement toggle;
  *  - laser: a large rounded button above-left of the click ring, left of the toggle;
  *  - arrows: a compact cross in the left strip (x < 0.36), around a third of the way down;
+ *  - voice typing: a round button at the right edge, level with the arrow cross;
  *  - the top strip is free: the status text lives there.
  */
 object DefaultLayouts {
@@ -21,6 +22,7 @@ object DefaultLayouts {
 
     private const val RING_GAP = 0.025f
     private const val TOGGLE_R = 0.085f
+    private const val VOICE_R = 0.085f
     private const val ARROW_SIZE = 0.11f
     private const val ARROW_GAP = 0.012f
     private const val TOP_CLEARANCE = 0.14f
@@ -59,6 +61,10 @@ object DefaultLayouts {
             .coerceAtMost(ringUpperLeftU - 0.02f - halfCross)
             .coerceAtLeast(TOP_CLEARANCE + 0.06f + halfCross)
 
+        // Voice typing: level with the arrows, but never down into the laser / movement toggle (short screens).
+        val toggleTopU = toggleCyU - TOGGLE_R
+        val voiceCyU = arrowCyU.coerceAtMost(minOf(laserTopU, toggleTopU) - 0.02f - VOICE_R)
+
         fun arrow(id: ControlId, dx: Float, dyU: Float): ControlSpec {
             val ccx = arrowCx + dx * step
             val ccy = arrowCyU + dyU * step
@@ -89,6 +95,7 @@ object DefaultLayouts {
                 arrow(ControlId.ARROW_LEFT, -1f, 0f),
                 arrow(ControlId.ARROW_RIGHT, 1f, 0f),
                 arrow(ControlId.ARROW_DOWN, 0f, 1f),
+                ControlSpec(ControlId.VOICE, ControlShape.Circle(1f - VOICE_R, y(voiceCyU), VOICE_R)),
             ),
         )
     }

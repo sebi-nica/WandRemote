@@ -16,4 +16,5 @@ enum class ControlId(
     ARROW_RIGHT("Arrow right"),
     ARROW_UP("Arrow up"),
     ARROW_DOWN("Arrow down"),
+    VOICE("Voice typing"),
 }
