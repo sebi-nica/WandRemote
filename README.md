@@ -42,10 +42,10 @@ The project has three parts:
   right click, two-finger scroll with momentum, pinch to zoom, and three-finger swipes (task view, desktop, switch
   apps). Only the pad turns with the phone (portrait or landscape); tap the phone symbol to lock its orientation.
 - **3D**: turn the phone to rotate a model in the PC app's 3D viewer. Hold to zoom, and recenter. The viewer tab always shows the phone's live orientation and its current mode (Pointer / Laser / 3D control).
-- **Config**: cursor range and laser range (shown as how far you turn your hand to cross the screen), acceleration, smoothing, dead zone and scroll speed.
-- **Calibration**: measure the gyroscope's drift while the phone lies still; check and improve the compass accuracy.
+- **Config**: cursor range and laser range (shown as how far you turn your hand to cross the screen), acceleration, smoothing, dead zone, touchpad and scroll speed, plus links to Calibration and Sensor debug.
+- **Calibration** (from Config): measure the gyroscope's drift while the phone lies still; check and improve the compass accuracy.
 - **Settings**: theme (Dark, Light, AMOLED dark, Cream), vibration strength, and where to find the layout editor.
-- **Sensor debug**: live readings and graphs of every sensor the app uses.
+- **Sensor debug** (from Config): live readings and graphs of every sensor the app uses.
 
 ## Ways to connect
 

@@ -20,6 +20,8 @@ class PacketHandlerTest {
 
     private class FakeInput : InputController() {
         val log = mutableListOf<String>()
+        override fun moveBy(dx: Int, dy: Int) { log += "move $dx $dy" }
+        override fun scroll(notches: Float) { log += "scroll $notches" }
         override fun press(button: MouseButton) { log += "press $button" }
         override fun release(button: MouseButton) { log += "release $button" }
         override fun keyPress(keyCode: Int) { log += "keyPress $keyCode" }
@@ -52,6 +54,35 @@ class PacketHandlerTest {
         val info = a.replies.single() as Packet.ScreenInfo
         assertTrue(info.widthPx > 0 && info.heightPx > 0)
         assertTrue(b.replies.isEmpty())
+        h.reset()
+    }
+
+    @Test
+    fun nonFiniteValuesAreIgnoredAndDoNotBreakLaterPackets() {
+        val input = FakeInput()
+        val h = handler(input)
+        val src = FakeSource()
+        h.handle(Packet.Move(Float.NaN, 0f), src)
+        h.handle(Packet.Move(Float.POSITIVE_INFINITY, 0f), src)
+        h.handle(Packet.Scroll(0f, Float.POSITIVE_INFINITY), src)
+        h.handle(Packet.Move(3f, 2f), src)
+        h.handle(Packet.Scroll(0f, 1f), src)
+        assertEquals(listOf("move 3 2", "scroll 1.0"), input.log)
+        h.reset()
+    }
+
+    @Test
+    fun anOldBluetoothStreamClosingDoesNotDisconnectThePhoneOnWifi() {
+        val input = FakeInput()
+        val h = handler(input)
+        val bluetooth = FakeSource("Bluetooth")
+        val wifi = FakeSource("192.168.1.5")
+        h.handle(Packet.Button(MouseButton.LEFT, true), bluetooth)
+        h.handle(Packet.Button(MouseButton.LEFT, true), wifi)
+        h.disconnected(bluetooth) // the phone moved to Wi-Fi: its left button stays held
+        assertEquals(listOf("press LEFT", "press LEFT"), input.log)
+        h.disconnected(wifi)
+        assertEquals("release LEFT", input.log.last())
         h.reset()
     }
 

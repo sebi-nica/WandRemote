@@ -60,16 +60,17 @@ open class InputController {
         clipboard.setContents(StringSelection(text), null)
         Thread.sleep(40)
         robot.keyPress(KeyEvent.VK_CONTROL)
-        robot.keyPress(KeyEvent.VK_V)
-        robot.keyRelease(KeyEvent.VK_V)
-        robot.keyRelease(KeyEvent.VK_CONTROL)
+        try {
+            robot.keyPress(KeyEvent.VK_V)
+            robot.keyRelease(KeyEvent.VK_V)
+        } finally {
+            robot.keyRelease(KeyEvent.VK_CONTROL)
+        }
+        // Restored on this same (typing) thread, after the target app has read the paste: a second message
+        // waits for it, so it can't capture the first message as the "previous" clipboard.
         if (previous != null) {
-            val t = Thread {
-                Thread.sleep(400)
-                runCatching { clipboard.setContents(StringSelection(previous), null) }
-            }
-            t.isDaemon = true
-            t.start()
+            Thread.sleep(400)
+            runCatching { clipboard.setContents(StringSelection(previous), null) }
         }
     }
 

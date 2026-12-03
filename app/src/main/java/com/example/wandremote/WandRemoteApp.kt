@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -113,9 +112,12 @@ fun WandRemoteApp() {
     }
 
     // A PC connected via Bluetooth (HID mouse, e.g. Windows right after pairing, or the PC app link): jump to the pointer.
+    // Not right after the user tapped Disconnect: a Bluetooth link takes a moment to report that it's down.
     val btConnected = connection is ConnectionState.ConnectedBluetooth || connection is ConnectionState.ConnectedLink
+    var leftOnPurpose by remember { mutableStateOf(false) }
     LaunchedEffect(btConnected, route) {
-        if (btConnected && route == Routes.CONNECT) {
+        if (!btConnected) leftOnPurpose = false
+        if (btConnected && route == Routes.CONNECT && !leftOnPurpose) {
             navController.navigate(Routes.POINTER) {
                 popUpTo(Routes.CONNECT) { inclusive = true }
             }
@@ -129,6 +131,7 @@ fun WandRemoteApp() {
 
     fun disconnect() {
         menuOpen = false
+        leftOnPurpose = btConnected
         vm.disconnect()
         navController.navigate(Routes.CONNECT) {
             popUpTo(navController.graph.id) { inclusive = true }
@@ -150,19 +153,20 @@ fun WandRemoteApp() {
                     },
                     actions = {
                         ConnectionStatusChip(connection)
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+                        // Hidden while editing the layout: leaving the screen would silently drop the edits.
+                        if (!editingLayout) {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "More")
+                            }
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            if (route == Routes.POINTER && !editingLayout) {
+                        DropdownMenu(expanded = menuOpen && !editingLayout, onDismissRequest = { menuOpen = false }) {
+                            if (route == Routes.POINTER) {
                                 DropdownMenuItem(text = { Text("Edit layout") }, onClick = {
                                     menuOpen = false
                                     vm.setEditingLayout(true)
                                 })
                             }
-                            DropdownMenuItem(text = { Text("Calibration") }, onClick = { openSecondary(Routes.CALIBRATION) })
                             DropdownMenuItem(text = { Text("Settings") }, onClick = { openSecondary(Routes.SETTINGS) })
-                            DropdownMenuItem(text = { Text("Sensor debug") }, onClick = { openSecondary(Routes.DEBUG) })
                             DropdownMenuItem(text = { Text("Disconnect") }, onClick = { disconnect() })
                         }
                     },
@@ -170,15 +174,20 @@ fun WandRemoteApp() {
             }
         },
         bottomBar = {
-            // Hidden while editing the Pointer layout, so the editor isn't left half-way through a tab switch.
-            if (isMode && !editingLayout) {
+            // Still shown (but switched off) while editing the Pointer layout: the editor must have exactly the
+            // area the Pointer screen has, or every control would change shape when editing ends. Switched off so
+            // the editor isn't left half-way through by a tab switch.
+            if (isMode) {
                 NavigationBar {
                     ModeDestination.entries.forEach { dest ->
                         NavigationBarItem(
                             selected = route == dest.route,
+                            enabled = !editingLayout,
                             onClick = {
                                 navController.navigate(dest.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    // Pointer is the root once connected (Connect is popped), so the tabs never
+                                    // pile up on the back stack: Back from any tab leaves the app.
+                                    popUpTo(Routes.POINTER) { saveState = true }
                                     launchSingleTop = true
                                     restoreState = true
                                 }
@@ -215,7 +224,13 @@ fun WandRemoteApp() {
                 }
                 composable(Routes.POINTER) { PointerScreen(vm) }
                 composable(Routes.TOUCHPAD) { TouchpadScreen(vm) }
-                composable(Routes.CONFIG) { ConfigScreen(vm) }
+                composable(Routes.CONFIG) {
+                    ConfigScreen(
+                        vm,
+                        onOpenCalibration = { navController.navigate(Routes.CALIBRATION) { launchSingleTop = true } },
+                        onOpenSensorDebug = { navController.navigate(Routes.DEBUG) { launchSingleTop = true } },
+                    )
+                }
                 composable(Routes.THREE_D) { ThreeDScreen(vm) }
                 composable(Routes.CALIBRATION) { CalibrationScreen(vm) }
                 composable(Routes.SETTINGS) { SettingsScreen(vm) }

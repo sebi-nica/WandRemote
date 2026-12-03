@@ -12,7 +12,6 @@ enum class ControlMode(val label: String) { POINTER("Pointer"), THREE_D("3D") }
 /** Observable holder for everything the UI shows. Written from background threads only via the Swing EDT. */
 class AppState(private val prefs: Preferences? = null) {
     var phoneName by mutableStateOf<String?>(null)
-    var latencyMs by mutableStateOf(-1) // -1 = unknown
     var packetRate by mutableStateOf(0)
     var mode by mutableStateOf(ControlMode.POINTER)
     var serverRunning by mutableStateOf(true)
@@ -48,12 +47,18 @@ class AppState(private val prefs: Preferences? = null) {
         runCatching { prefs?.putFloat(key, value) }
     }
 
-    var startMinimized by mutableStateOf(false)
+    private var startMinimizedState by mutableStateOf(prefs?.getBoolean(KEY_START_MINIMIZED, false) ?: false)
+
+    /** Open only the tray icon at the next start (the window opens from the tray). Persisted. */
+    var startMinimized: Boolean
+        get() = startMinimizedState
+        set(v) { startMinimizedState = v; runCatching { prefs?.putBoolean(KEY_START_MINIMIZED, v) } }
 
     companion object {
         const val MIN_SPEED = 0.25f
         const val MAX_SPEED = 3.0f
         private const val KEY_ZOOM_SPEED = "zoomSpeed"
+        private const val KEY_START_MINIMIZED = "startMinimized"
 
         /** The per-user preferences node the real app stores its settings in. */
         fun defaultPrefs(): Preferences = Preferences.userRoot().node("com/example/wandremote/desktop")

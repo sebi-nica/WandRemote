@@ -143,12 +143,14 @@ fun PointerScreen(vm: WandViewModel) {
 
     // Volume keys act as clicks only while connected and on this screen (and not while editing the layout).
     DisposableEffect(isConnected, editing) {
-        if (isConnected && !editing) {
-            VolumeKeys.handler = { code, pressed ->
+        val uninstall = if (isConnected && !editing) {
+            VolumeKeys.install { code, pressed ->
                 setButton(if (code == KeyEvent.KEYCODE_VOLUME_UP) MouseButton.RIGHT else MouseButton.LEFT, pressed)
             }
+        } else {
+            null
         }
-        onDispose { VolumeKeys.handler = null }
+        onDispose { uninstall?.invoke() }
     }
 
     fun pressLaser() {

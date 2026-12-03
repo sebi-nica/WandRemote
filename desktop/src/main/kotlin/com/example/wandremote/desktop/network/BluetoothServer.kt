@@ -106,7 +106,8 @@ class BluetoothServer(private val state: AppState, private val handler: PacketHa
             output = conn.openOutputStream()
             while (running) {
                 val packet = StreamFraming.read(input) ?: continue
-                handler.handle(packet, source)
+                // Like the UDP loop: one failed packet (e.g. a Robot error) must not drop the connection.
+                runCatching { handler.handle(packet, source) }
             }
         } catch (e: Exception) {
             // EOF or I/O error: phone went away

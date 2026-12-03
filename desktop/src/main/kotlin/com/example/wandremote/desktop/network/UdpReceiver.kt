@@ -17,7 +17,6 @@ class UdpReceiver(private val onPacket: (Packet, InetSocketAddress) -> Unit) {
         if (socket != null) return
         val s = DatagramSocket(null)
         try {
-            s.reuseAddress = true
             s.bind(InetSocketAddress(Protocol.DEFAULT_UDP_PORT))
         } catch (e: Exception) {
             s.close()

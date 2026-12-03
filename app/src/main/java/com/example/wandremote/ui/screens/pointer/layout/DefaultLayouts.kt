@@ -2,107 +2,79 @@ package com.example.wandremote.ui.screens.pointer.layout
 
 /**
  * The built-in Pointer layouts. All numbers are in the normalized units of [ControlShape]; vertical positions are
- * written in "width units" (a length as a fraction of the width) and divided by the content's aspect
- * (height / width) to become y fractions, so the bottom-anchored cluster keeps its physical size on any phone.
+ * written in "width units" (a length as a fraction of the width) measured UP from the bottom of the content, and
+ * turned into y fractions with the content's aspect (height / width), so the bottom-anchored cluster keeps its
+ * physical size and place on any phone.
  *
- * Right-handed arrangement (W = 1 is the content width, y measured from the top in width units):
- *  - bottom-right: scroll knob, click ring (left click = lower half next to the screen edge, right click = upper
- *    half) and, above the ring at the screen edge, the movement toggle;
- *  - laser: a large rounded button above-left of the click ring, left of the toggle;
- *  - arrows: a compact cross in the left strip (x < 0.36), around a third of the way down;
- *  - voice typing: a round button at the right edge, level with the arrow cross;
+ * Right-handed arrangement:
+ *  - bottom-right: the scroll knob, partly off the right edge, with the left click (lower) and right click (upper)
+ *    slices curving around its left side;
+ *  - bottom-left: the tall laser button, level with the knob;
+ *  - above them: the arrow cross on the left, the voice typing and movement toggle buttons stacked at the right edge;
  *  - the top strip is free: the status text lives there.
  */
 object DefaultLayouts {
     /** Typical height / width of the content area on a 9:19.5 phone, used when the real size is not known. */
     const val TYPICAL_ASPECT = 1.85f
 
-    /** Knob radius of the default layout, as a fraction of the content width. */
-    const val DEFAULT_KNOB_FRACTION = 0.20f
+    /** Rounded rectangles: corner radius as a fraction of half the shorter side (the editor's "Roundness"). */
+    private const val ROUNDNESS = 0.40f
 
-    private const val RING_GAP = 0.025f
-    private const val TOGGLE_R = 0.085f
-    private const val VOICE_R = 0.085f
-    private const val ARROW_SIZE = 0.11f
-    private const val ARROW_GAP = 0.012f
-    private const val TOP_CLEARANCE = 0.14f
+    private const val KNOB_R = 0.24f
+    private const val BUTTON_R = 0.10f // voice typing and movement toggle
 
-    /**
-     * The default arrangement for right-handed use. [knobFraction] is the knob radius (fraction of the width);
-     * [aspect] is content height / width.
-     */
-    fun rightHanded(
-        knobFraction: Float = DEFAULT_KNOB_FRACTION,
-        aspect: Float = TYPICAL_ASPECT,
-    ): PointerLayout {
-        val k = knobFraction
-        val a = aspect
-        fun y(widthUnits: Float) = widthUnits / a
+    // Arrow cross: up/down are narrow and tall, left/right wide and flat.
+    private const val CROSS_CX = 0.362f
+    private const val CROSS_CY = 0.940f // above the bottom
+    private const val ARROW_UD_W = 0.15f
+    private const val ARROW_UD_H = 0.153f
+    private const val ARROW_LR_W = 0.18f
+    private const val ARROW_LR_H = 0.129f
+    private const val ARROW_DX = 0.201f // center of left/right from the cross center
+    private const val ARROW_DY = 0.137f // center of up/down from the cross center
 
-        val cx = 1f - k
-        val cyU = a - k // knob center, width units from the top
-        val ringIn = k + RING_GAP
-        val ringOut = ringIn + k
-        val ringTopU = cyU - ringOut
+    /** The default arrangement for right-handed use; [aspect] is content height / width. */
+    fun rightHanded(aspect: Float = TYPICAL_ASPECT): PointerLayout {
+        // y fraction of a point [up] width units above the bottom.
+        fun y(up: Float) = (aspect - up) / aspect
 
-        // Movement toggle: above the ring, at the right screen edge.
-        val toggleCyU = ringTopU - 1.5f * RING_GAP - TOGGLE_R
-
-        // Laser: left of the toggle, above the ring.
-        val laserBottomU = ringTopU - 0.015f
-        val laserTopU = laserBottomU - 0.26f
-
-        // Arrow cross in the left strip, kept clear of the status text and the click ring.
-        val step = ARROW_SIZE + ARROW_GAP
-        val arrowCx = 0.01f + step * 1.5f
-        val ringUpperLeftU = cyU - ringOut * 0.695f // y of the left-click sector's upper corner (sin 44 deg)
-        val halfCross = step * 1.5f
-        val arrowCyU = (0.34f * a + 0.02f)
-            .coerceAtMost(ringUpperLeftU - 0.02f - halfCross)
-            .coerceAtLeast(TOP_CLEARANCE + 0.06f + halfCross)
-
-        // Voice typing: level with the arrows, but never down into the laser / movement toggle (short screens).
-        val toggleTopU = toggleCyU - TOGGLE_R
-        val voiceCyU = arrowCyU.coerceAtMost(minOf(laserTopU, toggleTopU) - 0.02f - VOICE_R)
-
-        fun arrow(id: ControlId, dx: Float, dyU: Float): ControlSpec {
-            val ccx = arrowCx + dx * step
-            val ccy = arrowCyU + dyU * step
-            val h = ARROW_SIZE / 2f
+        fun rect(id: ControlId, cx: Float, cyUp: Float, width: Float, height: Float): ControlSpec {
+            val top = cyUp + height / 2f
+            val bottom = cyUp - height / 2f
             return ControlSpec(
                 id,
-                ControlShape.RoundRect(ccx - h, y(ccy - h), ccx + h, y(ccy + h), 0.03f),
+                ControlShape.RoundRect(
+                    left = cx - width / 2f,
+                    top = y(top),
+                    right = cx + width / 2f,
+                    bottom = y(bottom),
+                    cornerRadius = ROUNDNESS * minOf(width, height) / 2f,
+                ),
             )
         }
 
+        fun slice(id: ControlId, cx: Float, cyUp: Float, inner: Float, outer: Float, middleDeg: Float, sweepDeg: Float) =
+            ControlSpec(id, ControlShape.RingSector(cx, y(cyUp), inner, outer, middleDeg - sweepDeg / 2f, sweepDeg))
+
         return PointerLayout(
             listOf(
-                ControlSpec(ControlId.KNOB, ControlShape.Circle(cx, y(cyU), k)),
-                ControlSpec(
-                    ControlId.LEFT_CLICK,
-                    ControlShape.RingSector(cx, y(cyU), ringIn, ringOut, startDeg = 176f, sweepDeg = 48f),
-                ),
-                ControlSpec(
-                    ControlId.RIGHT_CLICK,
-                    ControlShape.RingSector(cx, y(cyU), ringIn, ringOut, startDeg = 226f, sweepDeg = 48f),
-                ),
-                ControlSpec(ControlId.MOVE_TOGGLE, ControlShape.Circle(1f - TOGGLE_R, y(toggleCyU), TOGGLE_R)),
-                ControlSpec(
-                    ControlId.LASER,
-                    ControlShape.RoundRect(0.40f, y(laserTopU), 0.74f, y(laserBottomU), 0.06f),
-                ),
-                arrow(ControlId.ARROW_UP, 0f, -1f),
-                arrow(ControlId.ARROW_LEFT, -1f, 0f),
-                arrow(ControlId.ARROW_RIGHT, 1f, 0f),
-                arrow(ControlId.ARROW_DOWN, 0f, 1f),
-                ControlSpec(ControlId.VOICE, ControlShape.Circle(1f - VOICE_R, y(voiceCyU), VOICE_R)),
+                ControlSpec(ControlId.KNOB, ControlShape.Circle(0.99f, y(0.362f), KNOB_R)),
+                slice(ControlId.LEFT_CLICK, cx = 1.071f, cyUp = 0.357f, inner = 0.35f, outer = 0.67f, middleDeg = 172f, sweepDeg = 40f),
+                slice(ControlId.RIGHT_CLICK, cx = 1.003f, cyUp = 0.354f, inner = 0.29f, outer = 0.61f, middleDeg = 221f, sweepDeg = 38f),
+                ControlSpec(ControlId.MOVE_TOGGLE, ControlShape.Circle(1f - BUTTON_R, y(0.770f), BUTTON_R)),
+                rect(ControlId.LASER, cx = 0.195f, cyUp = 0.362f, width = 0.29f, height = 0.632f),
+                rect(ControlId.ARROW_UP, CROSS_CX, CROSS_CY + ARROW_DY, ARROW_UD_W, ARROW_UD_H),
+                rect(ControlId.ARROW_LEFT, CROSS_CX - ARROW_DX, CROSS_CY, ARROW_LR_W, ARROW_LR_H),
+                rect(ControlId.ARROW_RIGHT, CROSS_CX + ARROW_DX, CROSS_CY, ARROW_LR_W, ARROW_LR_H),
+                rect(ControlId.ARROW_DOWN, CROSS_CX, CROSS_CY - ARROW_DY, ARROW_UD_W, ARROW_UD_H),
+                ControlSpec(ControlId.VOICE, ControlShape.Circle(1f - BUTTON_R, y(0.999f), BUTTON_R)),
             ),
         )
     }
 
     /** [rightHanded] for the given content aspect, mirrored when [flipped] (the user flipped the layout). */
-    fun forScreen(aspect: Float, flipped: Boolean, knobFraction: Float = DEFAULT_KNOB_FRACTION): PointerLayout {
-        val base = rightHanded(knobFraction, aspect)
+    fun forScreen(aspect: Float, flipped: Boolean): PointerLayout {
+        val base = rightHanded(aspect)
         return if (flipped) base.mirrored() else base
     }
 }

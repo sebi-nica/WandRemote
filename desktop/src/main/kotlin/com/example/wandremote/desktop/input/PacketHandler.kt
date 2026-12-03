@@ -23,9 +23,10 @@ interface PacketSource {
 }
 
 /**
- * Applies decoded packets. Called from the UDP receiver thread (Robot calls happen there);
- * all [AppState] writes are posted to the Swing EDT via [ui]. [tick] is called once per second
- * from another thread.
+ * Applies decoded packets. Called from the UDP receiver thread and the Bluetooth thread (Robot calls happen there);
+ * all [AppState] writes are posted to the Swing EDT via [ui]. [tick] is called once per second from another thread.
+ * Packet handling and disconnects run under one lock, so the accumulators and the held buttons / keys are never
+ * touched by two threads at once.
  */
 class PacketHandler(
     private val state: AppState,
@@ -35,7 +36,12 @@ class PacketHandler(
     @Volatile private var lastPacketNanos = 0L
     @Volatile private var connected = false
 
-    // Receiver-thread only
+    private val lock = Any()
+
+    /** The source of the latest packet: a closing Bluetooth stream only disconnects the phone if it was this one. */
+    private var lastSource: PacketSource? = null
+
+    // Guarded by [lock]
     private var accX = 0f
     private var accY = 0f
     private var accScroll = 0f
@@ -57,9 +63,11 @@ class PacketHandler(
 
     private fun ui(block: () -> Unit) = SwingUtilities.invokeLater(block)
 
-    fun handle(packet: Packet, from: PacketSource) {
+    fun handle(packet: Packet, from: PacketSource): Unit = synchronized(lock) {
         count.incrementAndGet()
+        if (!packet.isSane()) return // NaN / infinite values would poison the accumulators or the 3D viewer
         lastPacketNanos = System.nanoTime()
+        lastSource = from
         when (packet) {
             is Packet.Hello -> {
                 markConnected("${packet.name} (${from.label})")
@@ -70,8 +78,8 @@ class PacketHandler(
         }
         when (packet) {
             is Packet.Move -> {
-                accX += packet.dx
-                accY += packet.dy
+                accX += packet.dx.coerceIn(-MAX_MOVE, MAX_MOVE)
+                accY += packet.dy.coerceIn(-MAX_MOVE, MAX_MOVE)
                 val ix = accX.toInt()
                 val iy = accY.toInt()
                 if (ix != 0 || iy != 0) {
@@ -88,13 +96,13 @@ class PacketHandler(
                 input.release(packet.button)
             }
             is Packet.Scroll -> {
-                if (!packet.dy.isNaN()) accScroll += packet.dy
+                accScroll += packet.dy.coerceIn(-MAX_NOTCHES, MAX_NOTCHES)
                 val n = accScroll.toInt()
                 if (n != 0) {
                     accScroll -= n
                     input.scroll(n.toFloat())
                 }
-                if (!packet.dx.isNaN()) accScrollX += packet.dx
+                accScrollX += packet.dx.coerceIn(-MAX_NOTCHES, MAX_NOTCHES)
                 val nx = accScrollX.toInt()
                 if (nx != 0) {
                     accScrollX -= nx
@@ -119,17 +127,15 @@ class PacketHandler(
                 }
                 ui { state.mode = mode }
             }
-            is Packet.Zoom -> if (packet.amount.isNaN()) {
-                // ignore
-            } else if (state.mode != ControlMode.THREE_D) {
-                accZoom += packet.amount.coerceIn(-50f, 50f)
+            is Packet.Zoom -> if (state.mode != ControlMode.THREE_D) {
+                accZoom += packet.amount.coerceIn(-MAX_NOTCHES, MAX_NOTCHES)
                 val n = accZoom.toInt()
                 if (n != 0) {
                     accZoom -= n
                     input.zoomWheel(n)
                 }
             } else {
-                val factor = ZOOM_PER_STEP.pow((packet.amount * state.zoomSpeed).coerceIn(-50f, 50f))
+                val factor = ZOOM_PER_STEP.pow((packet.amount * state.zoomSpeed).coerceIn(-MAX_NOTCHES, MAX_NOTCHES))
                 ui { state.zoom = (state.zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
             }
             is Packet.Key -> {
@@ -168,21 +174,28 @@ class PacketHandler(
         typer.execute { runCatching { input.typeText(text) } }
     }
 
-    /** The transport behind [source] closed (stream EOF/error); treated like a Bye. */
-    fun disconnected(source: PacketSource) {
-        markDisconnected()
+    /**
+     * The transport behind [source] closed (stream EOF/error); treated like a Bye, unless another transport has
+     * taken over since (e.g. the phone is now sending over Wi-Fi).
+     */
+    fun disconnected(source: PacketSource): Unit = synchronized(lock) {
+        if (lastSource == null || lastSource === source) markDisconnected()
     }
 
     /** Once per second: publish packet rate and enforce the 3 s disconnect timeout. */
     fun tick() {
         val rate = count.getAndSet(0)
         ui { state.packetRate = rate }
-        if (connected && System.nanoTime() - lastPacketNanos > 3_000_000_000L) markDisconnected()
+        synchronized(lock) {
+            if (connected && System.nanoTime() - lastPacketNanos > 3_000_000_000L) markDisconnected()
+        }
     }
 
+    /** The server stopped: release everything and stop the typing thread. */
     fun reset() {
-        markDisconnected()
+        synchronized(lock) { markDisconnected() }
         ui { state.packetRate = 0 }
+        typer.shutdown()
     }
 
     private fun markConnected(name: String) {
@@ -192,9 +205,13 @@ class PacketHandler(
 
     private fun markDisconnected() {
         connected = false
+        lastSource = null
+        accX = 0f; accY = 0f; accScroll = 0f; accScrollX = 0f; accZoom = 0f
+        pendingTexts.clear()
         releaseHeldButtons()
         ui {
             state.phoneName = null
+            state.lastTypedText = null
             state.laserVisible = false
             state.orientation = floatArrayOf(1f, 0f, 0f, 0f)
             state.zoom = 1f
@@ -228,7 +245,17 @@ class PacketHandler(
         val keys = synchronized(heldKeys) { heldKeys.toList().also { heldKeys.clear() } }
         keys.forEach { runCatching { input.keyRelease(it) } }
         val held = synchronized(heldButtons) { heldButtons.toList().also { heldButtons.clear() } }
-        held.forEach { input.release(it) }
+        held.forEach { runCatching { input.release(it) } }
+    }
+
+    /** False if any number in the packet is NaN or infinite. */
+    private fun Packet.isSane(): Boolean = when (this) {
+        is Packet.Move -> dx.isFinite() && dy.isFinite()
+        is Packet.Scroll -> dx.isFinite() && dy.isFinite()
+        is Packet.Zoom -> amount.isFinite()
+        is Packet.Laser -> x.isFinite() && y.isFinite()
+        is Packet.Orientation -> w.isFinite() && x.isFinite() && y.isFinite() && z.isFinite()
+        else -> true
     }
 
     /** Primary screen size in pixels (the phone only needs the aspect ratio). */
@@ -245,5 +272,9 @@ class PacketHandler(
 
         /** Incomplete Text messages are dropped after this long. */
         const val TEXT_TIMEOUT_NANOS = 3_000_000_000L
+
+        /** Largest cursor step (pixels) and scroll / zoom amount (notches) one packet may carry. */
+        const val MAX_MOVE = 2000f
+        const val MAX_NOTCHES = 50f
     }
 }

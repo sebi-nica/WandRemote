@@ -7,7 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Tunables for relative pointing. Defaults: ~30 degrees of wrist turn at moderate speed ~= 1920 px. */
+/** Tunables for relative pointing. Built from the user's settings by `AppSettings.toPointerTuning`. */
 data class PointerTuning(
     /** Pixels per radian at low speed. */
     val baseSensitivity: Float = BASE_SENSITIVITY,
@@ -30,8 +30,6 @@ data class PointerTuning(
 class SensorHub(context: Context) {
     private val sm = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val gyro: Sensor? = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-
-    val hasGyroscope: Boolean get() = gyro != null
 
     /** Read live on every sample, so changes apply immediately. */
     @Volatile var tuning = PointerTuning()

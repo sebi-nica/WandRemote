@@ -95,7 +95,8 @@ private val CreamColors = lightColorScheme(
     onErrorContainer = Color(0xFF410E0B),
 )
 
-fun AppTheme.colorScheme(): ColorScheme = when (this) {
+/** The fixed colors of [this] theme (see [shownColorScheme] for what is really used). */
+private fun AppTheme.colorScheme(): ColorScheme = when (this) {
     AppTheme.DARK -> DarkColors
     AppTheme.LIGHT -> LightColors
     AppTheme.AMOLED_DARK -> AmoledColors
@@ -114,13 +115,18 @@ fun WandRemoteTheme(
     theme: AppTheme = AppTheme.DARK,
     content: @Composable () -> Unit,
 ) {
+    MaterialTheme(colorScheme = theme.shownColorScheme(), typography = Typography, content = content)
+}
+
+/** The colors [this] theme really uses on this phone (the dark themes follow the wallpaper on Android 12+). */
+@Composable
+fun AppTheme.shownColorScheme(): ColorScheme {
     val dynamicDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(LocalContext.current) else null
-    val scheme = when (theme) {
+    return when (this) {
         AppTheme.DARK -> dynamicDark ?: DarkColors
         AppTheme.AMOLED_DARK -> dynamicDark?.onBlack() ?: AmoledColors
-        else -> theme.colorScheme()
+        else -> colorScheme()
     }
-    MaterialTheme(colorScheme = scheme, typography = Typography, content = content)
 }
 
 /** [this] dark scheme with true-black backgrounds and near-black containers (AMOLED). */

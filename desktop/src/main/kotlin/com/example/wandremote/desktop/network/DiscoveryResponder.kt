@@ -22,7 +22,6 @@ class DiscoveryResponder {
         if (socket != null) return
         val s = DatagramSocket(null)
         try {
-            s.reuseAddress = true
             s.bind(InetSocketAddress(Protocol.DISCOVERY_PORT))
         } catch (e: Exception) {
             s.close()

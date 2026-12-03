@@ -147,7 +147,8 @@ class ConnectionManager(context: Context) : PacketSink {
         val outbox = Channel<Packet>(Channel.UNLIMITED)
         val socket = DatagramSocket()
         val job = Job(scope.coroutineContext[Job])
-        session = Session(socket, outbox, job)
+        val s = Session(socket, outbox, job)
+        session = s
         val jobScope = CoroutineScope(scope.coroutineContext + job)
 
         jobScope.launch {
@@ -179,6 +180,8 @@ class ConnectionManager(context: Context) : PacketSink {
                     } catch (e: Exception) {
                         break // socket closed
                     }
+                    // An old session lives on for up to 0.5 s after a reconnect (to send Bye): ignore what it hears.
+                    if (session !== s) continue
                     val pkt = PacketCodec.decode(dp.data, dp.length)
                     if (pkt is Packet.ScreenInfo) {
                         _screenInfo.value = pkt
@@ -205,7 +208,7 @@ class ConnectionManager(context: Context) : PacketSink {
                 while (isActive) {
                     outbox.trySend(Packet.Ping(System.nanoTime()))
                     delay(1000)
-                    if (System.nanoTime() - lastPong.get() > 4_000_000_000L) {
+                    if (session === s && System.nanoTime() - lastPong.get() > 4_000_000_000L) {
                         _state.update { cur ->
                             if (cur is ConnectionState.Connected) {
                                 cur.copy(latencyMs = ConnectionState.Connected.LATENCY_NONE)

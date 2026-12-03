@@ -8,13 +8,13 @@ class PadRotationTest {
     private val h = 800f
 
     @Test
-    fun toScreenUndoesToUser() {
+    fun everyRotationMapsTheAreaOntoItself() {
         for (r in PadRotation.entries) {
-            for ((x, y) in listOf(0f to 0f, 10f to 700f, 399f to 1f, 200f to 400f)) {
+            val turned = r == PadRotation.R90 || r == PadRotation.R270
+            val (uw, uh) = if (turned) h to w else w to h
+            for ((x, y) in listOf(0f to 0f, 10f to 700f, 399f to 1f, 400f to 800f)) {
                 val (ux, uy) = r.toUser(x, y, w, h)
-                val (sx, sy) = r.toScreen(ux, uy, w, h)
-                assertEquals("$r x", x, sx, 1e-3f)
-                assertEquals("$r y", y, sy, 1e-3f)
+                assert(ux in 0f..uw && uy in 0f..uh) { "$r ($x, $y) -> ($ux, $uy)" }
             }
         }
     }
@@ -29,7 +29,6 @@ class PadRotationTest {
         val (_, cy) = PadRotation.R90.toUser(100f, 400f, w, h)
         val (_, dy) = PadRotation.R90.toUser(300f, 400f, w, h)
         assert(dy > cy)
-        assertEquals(h to w, PadRotation.R90.userSize(w, h))
     }
 
     @Test

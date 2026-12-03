@@ -20,17 +20,6 @@ enum class PadRotation(val degrees: Int) {
         R270 -> y to (w - x)
     }
 
-    /** User-frame point ([ux], [uy]) back to screen coordinates of a [w] x [h] area. */
-    fun toScreen(ux: Float, uy: Float, w: Float, h: Float): Pair<Float, Float> = when (this) {
-        R0 -> ux to uy
-        R90 -> uy to (h - ux)
-        R180 -> (w - ux) to (h - uy)
-        R270 -> (w - uy) to ux
-    }
-
-    /** Size of the area as the user sees it. */
-    fun userSize(w: Float, h: Float): Pair<Float, Float> = if (this == R0 || this == R180) w to h else h to w
-
     companion object {
         /** How close (degrees) the phone must come to another quarter turn before the pad follows it. */
         const val SNAP_WITHIN = 30

@@ -1,5 +1,6 @@
 package com.example.wandremote.ui.screens.config
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -17,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.wandremote.WandViewModel
 import com.example.wandremote.network.ConnectionState
@@ -25,11 +32,12 @@ import com.example.wandremote.ui.components.LabeledSlider
 import com.example.wandremote.ui.components.SectionCard
 import kotlin.math.roundToInt
 
-private const val RAD_TO_DEG = 57.29578f
-
-/** Pointer tuning. Ranges are shown as the hand turn they take, so the numbers mean something physical. */
+/**
+ * Pointer tuning. Ranges are shown as the hand turn they take, so the numbers mean something physical. The sensor
+ * tools (calibration, live readings) open from here too.
+ */
 @Composable
-fun ConfigScreen(vm: WandViewModel) {
+fun ConfigScreen(vm: WandViewModel, onOpenCalibration: () -> Unit, onOpenSensorDebug: () -> Unit) {
     val settings by vm.settings.collectAsState()
     val connection by vm.connectionState.collectAsState()
     val pcScreen by vm.pcScreen.collectAsState()
@@ -81,7 +89,7 @@ fun ConfigScreen(vm: WandViewModel) {
                 "Dead zone", settings.deadZone,
                 { v -> vm.updateSettings { copy(deadZone = v) } },
                 valueRange = AppSettings.DEAD_ZONE_RANGE,
-                valueText = { "%.1f°/s".format(it * RAD_TO_DEG) },
+                valueText = { "%.1f°/s".format(Math.toDegrees(it.toDouble())) },
             )
             Hint("Turns slower than this are ignored, so the cursor stays still while you hold the phone still.")
         }
@@ -123,6 +131,11 @@ fun ConfigScreen(vm: WandViewModel) {
             }
         }
 
+        SectionCard("Sensors") {
+            LinkRow(Icons.Outlined.Explore, "Calibration", "Measure gyroscope drift, check the compass.", onOpenCalibration)
+            LinkRow(Icons.Outlined.Sensors, "Sensor debug", "Live readings and graphs of every sensor.", onOpenSensorDebug)
+        }
+
         OutlinedButton(
             onClick = { vm.updateSettings { withDefaultTuning() } },
             modifier = Modifier.fillMaxWidth(),
@@ -132,6 +145,23 @@ fun ConfigScreen(vm: WandViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = muted,
         )
+    }
+}
+
+/** A tappable row that opens another screen. */
+@Composable
+private fun LinkRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -10,10 +10,7 @@ import kotlin.math.sin
  */
 
 /** An axis-aligned rectangle in pixels. */
-data class PxRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
-    val centerX: Float get() = (left + right) / 2f
-    val centerY: Float get() = (top + bottom) / 2f
-}
+data class PxRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /** Smallest rectangle around the shape, in pixels (slices: sampled along their arcs, exact to a pixel or two). */
 fun ControlShape.boundsPx(w: Float, h: Float): PxRect = when (this) {

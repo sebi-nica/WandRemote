@@ -27,14 +27,12 @@ fun main() = application {
         onDispose { server.stop() }
     }
 
-
     Tray(
         icon = WandIconPainter,
         tooltip = "WandRemote",
         onAction = { windowVisible = true },
         menu = {
             Item("Show window", onClick = { windowVisible = true })
-            Item("Toggle laser overlay (test)", onClick = { state.laserVisible = !state.laserVisible })
             Separator()
             Item("Quit", onClick = { server.stop(); exitApplication() })
         },

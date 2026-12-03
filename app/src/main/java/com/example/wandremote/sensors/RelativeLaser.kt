@@ -21,8 +21,6 @@ class RelativeLaser {
         anchor = null
     }
 
-    val isActive: Boolean get() = anchor != null
-
     /** Screen position (0..1, top-left origin) for [aim]; the centre if [press] was not called. */
     fun point(aim: Aim, rangeDeg: Float, aspect: Float): ScreenPoint {
         val a = anchor ?: return ScreenPoint(0.5f, 0.5f)

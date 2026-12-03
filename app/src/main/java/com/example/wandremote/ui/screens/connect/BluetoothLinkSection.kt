@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.wandremote.WandViewModel
 import com.example.wandremote.network.BluetoothLinkState
 import com.example.wandremote.ui.components.SectionCard
@@ -46,6 +47,12 @@ fun BluetoothLinkSection(vm: WandViewModel) {
 
     var permitted by remember { mutableStateOf(link.hasPermission()) }
     var enabled by remember { mutableStateOf(link.isEnabled()) }
+    // Re-read on return from the system settings, where the user may have allowed the permission or turned Bluetooth on.
+    LifecycleResumeEffect(link) {
+        permitted = link.hasPermission()
+        enabled = link.isEnabled()
+        onPauseOrDispose { }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permitted = granted

@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
@@ -99,7 +98,6 @@ private fun StatusSection(state: AppState) {
                 Text("No phone connected")
             } else {
                 LabeledValue("Name", phone)
-                LabeledValue("Latency", if (state.latencyMs < 0) "—" else "${state.latencyMs} ms")
                 LabeledValue("Packet rate", "${state.packetRate} pkt/s")
                 LabeledValue("Mode", state.modeLabel())
                 state.lastTypedText?.let { LabeledValue("Last typed", it) }
@@ -154,10 +152,6 @@ private fun ViewerSection(state: AppState) {
 @Composable
 private fun SettingsSection(state: AppState) {
     SwitchRow("Start minimized to tray", state.startMinimized) { state.startMinimized = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PortField("UDP port", Protocol.DEFAULT_UDP_PORT)
-        PortField("Discovery port", Protocol.DISCOVERY_PORT)
-    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("3D viewer", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         TextButton(onClick = { state.zoomSpeed = 1f }) { Text("Reset") }
@@ -177,18 +171,6 @@ private fun SpeedSlider(label: String, value: Float, onChange: (Float) -> Unit) 
         )
         Text(String.format("%.2f", value).trimEnd('0').trimEnd('.') + "×", Modifier.width(56.dp))
     }
-}
-
-@Composable
-private fun PortField(label: String, port: Int) {
-    OutlinedTextField(
-        value = port.toString(),
-        onValueChange = {},
-        readOnly = true,
-        label = { Text(label) },
-        singleLine = true,
-        modifier = Modifier.width(140.dp),
-    )
 }
 
 @Composable

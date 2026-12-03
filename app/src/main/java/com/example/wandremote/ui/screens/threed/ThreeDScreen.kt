@@ -139,8 +139,11 @@ fun ThreeDScreen(vm: WandViewModel, modifier: Modifier = Modifier) {
                         awaitFirstDown()
                         session.beginZoom()
                         haptics.pulse(25)
-                        waitForUpOrCancellation()
-                        session.endZoom()
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            session.endZoom() // also when the button is switched off mid-hold
+                        }
                     }
                 },
             contentAlignment = Alignment.Center,

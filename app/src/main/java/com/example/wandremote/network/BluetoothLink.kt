@@ -129,8 +129,10 @@ class BluetoothLink(context: Context) : PacketSink {
             delay(CONNECT_TIMEOUT_MS)
             runCatching { socket.close() }
         }
+        // Discovery slows connecting down; cancelling it needs BLUETOOTH_SCAN on Android 12+, which the app doesn't
+        // ask for, so a refusal here is fine.
+        runCatching { bt.cancelDiscovery() }
         try {
-            bt.cancelDiscovery()
             socket.connect()
         } catch (e: SecurityException) {
             timeout.cancel()
@@ -142,13 +144,19 @@ class BluetoothLink(context: Context) : PacketSink {
             return@coroutineScope
         }
         timeout.cancel()
-        if (!isCurrent(s)) return@coroutineScope // disconnected while connecting
 
         val input = socket.inputStream
         val output = socket.outputStream
         val lastPong = AtomicLong(System.nanoTime())
-        s.connected = true
-        _state.value = BluetoothLinkState.Connected(name, ConnectionState.Connected.LATENCY_PENDING)
+        // Under the lock, so a disconnect() can't slip in between the check and the state change.
+        synchronized(lock) {
+            if (!isCurrent(s)) { // disconnected while connecting
+                s.hardClose()
+                return@coroutineScope
+            }
+            s.connected = true
+            _state.value = BluetoothLinkState.Connected(name, ConnectionState.Connected.LATENCY_PENDING)
+        }
 
         // Writer: drains the outbox in order; once the outbox is closed (disconnect) it closes the socket.
         launch {
@@ -173,7 +181,7 @@ class BluetoothLink(context: Context) : PacketSink {
                 while (isActive) {
                     val pkt = StreamFraming.read(input) ?: continue
                     if (pkt is Packet.ScreenInfo) {
-                        _screenInfo.value = pkt
+                        if (isCurrent(s)) _screenInfo.value = pkt
                     } else if (pkt is Packet.Pong) {
                         val now = System.nanoTime()
                         lastPong.set(now)
@@ -219,6 +227,7 @@ class BluetoothLink(context: Context) : PacketSink {
             if (session !== s) return
             session = null
             s.hardClose()
+            _screenInfo.value = null
             _state.value = BluetoothLinkState.Error(message)
         }
     }

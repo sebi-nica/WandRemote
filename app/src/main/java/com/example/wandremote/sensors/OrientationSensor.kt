@@ -17,8 +17,6 @@ class OrientationSensor(context: Context, private val onOrientation: (q: Quat, t
         sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     private val buf = FloatArray(4)
 
-    val available get() = sensor != null
-
     private val listener = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
             SensorManager.getQuaternionFromVector(buf, e.values)

@@ -221,8 +221,11 @@ internal fun PointerLayoutEditor(
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onCancel) { Text("Cancel") }
                     Button(onClick = {
+                        // Order-insensitive: tapping a control brings it to the front, which alone isn't an edit
+                        // (the default has no overlaps, so its z-order doesn't matter).
                         val default = DefaultLayouts.forScreen(aspect, flipped)
-                        onDone(if (draft == default) null else draft, flipped)
+                        val unchanged = draft.controls.toSet() == default.controls.toSet()
+                        onDone(if (unchanged) null else draft, flipped)
                     }) { Text("Done") }
                 }
 

@@ -60,7 +60,7 @@ class PointerLayoutTest {
 
     @Test
     fun mirroringTwiceRestoresEveryShape() {
-        val layout = DefaultLayouts.rightHanded(0.2f, 1.85f)
+        val layout = DefaultLayouts.rightHanded(1.85f)
         val twice = layout.mirrored().mirrored()
         assertEquals(layout.controls.map { it.id }, twice.controls.map { it.id })
         // Compare by behavior: a dense grid of touch points must hit the same control before and after.
@@ -186,10 +186,10 @@ class PointerLayoutTest {
 
     @Test
     fun flippedLayoutIsTheMirroredRightHandedOne() {
-        val right = DefaultLayouts.rightHanded(0.2f, 1.85f)
-        val left = DefaultLayouts.forScreen(1.85f, flipped = true, knobFraction = 0.2f)
+        val right = DefaultLayouts.rightHanded(1.85f)
+        val left = DefaultLayouts.forScreen(1.85f, flipped = true)
         assertEquals(right.mirrored(), left)
-        assertEquals(right, DefaultLayouts.forScreen(1.85f, flipped = false, knobFraction = 0.2f))
+        assertEquals(right, DefaultLayouts.forScreen(1.85f, flipped = false))
         val knobRight = right[ControlId.KNOB]!!.shape as ControlShape.Circle
         val knobLeft = left[ControlId.KNOB]!!.shape as ControlShape.Circle
         assertEquals(1f - knobRight.cx, knobLeft.cx, 1e-6f)
@@ -199,7 +199,7 @@ class PointerLayoutTest {
     fun everyControlIsHitAtItsAnchorOnAnyAspectAndFlip() {
         for (aspect in listOf(1.33f, 1.6f, 1.85f, 2.05f)) {
             for (flipped in listOf(false, true)) {
-                val layout = DefaultLayouts.forScreen(aspect, flipped, 0.2f)
+                val layout = DefaultLayouts.forScreen(aspect, flipped)
                 val wp = 1000f
                 val hp = wp * aspect
                 for (spec in layout.controls) {
@@ -211,26 +211,29 @@ class PointerLayoutTest {
     }
 
     @Test
-    fun defaultControlsDoNotOverlapAndStayInsideTheArea() {
-        for (knob in listOf(0.14f, 0.2f, 0.28f)) {
-            for (aspect in listOf(1.45f, 1.6f, 1.85f, 2.05f)) {
-                for (flipped in listOf(false, true)) {
-                    val layout = DefaultLayouts.forScreen(aspect, flipped, knob)
-                    val wp = 1000f
-                    val hp = wp * aspect
-                    var overlaps = 0
-                    var y = 0f
-                    while (y <= hp) {
-                        var x = 0f
-                        while (x <= wp) {
-                            if (layout.controls.count { it.shape.contains(x, y, wp, hp) } > 1) overlaps++
-                            x += 6f
-                        }
-                        y += 6f
+    fun defaultControlsDoNotOverlapAndHaveTheirCenterOnScreen() {
+        // The knob and the click slices may reach past the right edge on purpose; their visible middle may not.
+        for (aspect in listOf(1.33f, 1.45f, 1.6f, 1.85f, 2.05f)) {
+            for (flipped in listOf(false, true)) {
+                val layout = DefaultLayouts.forScreen(aspect, flipped)
+                val wp = 1000f
+                val hp = wp * aspect
+                var overlaps = 0
+                var y = 0f
+                while (y <= hp) {
+                    var x = 0f
+                    while (x <= wp) {
+                        if (layout.controls.count { it.shape.contains(x, y, wp, hp) } > 1) overlaps++
+                        x += 6f
                     }
-                    assertEquals("overlap: knob $knob aspect $aspect flipped $flipped", 0, overlaps)
-                    for (spec in layout.controls) {
-                        assertTrue("${spec.id} inside: knob $knob aspect $aspect", insideArea(spec.shape, wp, hp))
+                    y += 6f
+                }
+                assertEquals("overlap: aspect $aspect flipped $flipped", 0, overlaps)
+                for (spec in layout.controls) {
+                    val (x, y2) = anchor(spec.shape, wp, hp)
+                    assertTrue("${spec.id} on screen: aspect $aspect", x in 0f..wp && y2 in 0f..hp)
+                    if (spec.shape !is ControlShape.Circle && spec.shape !is ControlShape.RingSector) {
+                        assertTrue("${spec.id} inside: aspect $aspect", insideArea(spec.shape, wp, hp))
                     }
                 }
             }

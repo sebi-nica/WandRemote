@@ -39,7 +39,7 @@ class SettingsRepository(context: Context) {
                 prefs.getFloat(BIAS_Z, 0f),
             ),
             gyroBiasTimeMs = prefs.getLong(BIAS_TIME, 0L),
-            theme = AppTheme.values().firstOrNull { it.name == prefs.getString(THEME, null) } ?: d.theme,
+            theme = AppTheme.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: d.theme,
             touchpadSpeed = prefs.getFloat(TOUCHPAD_SPEED, d.touchpadSpeed),
         ).coerced()
     }

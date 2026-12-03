@@ -73,7 +73,7 @@ object Math3D {
         val sign = if (dot < 0f) -1f else 1f
         val r = FloatArray(4) { from[it] + (sign * to[it] - from[it]) * t }
         val n = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3])
-        if (n < 1e-6f) return IDENTITY_Q.copyOf()
+        if (!(n >= 1e-6f)) return IDENTITY_Q.copyOf() // also catches NaN
         return FloatArray(4) { r[it] / n }
     }
 }

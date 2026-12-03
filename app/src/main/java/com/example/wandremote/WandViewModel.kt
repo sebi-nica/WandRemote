@@ -239,7 +239,7 @@ class WandViewModel(app: Application) : AndroidViewModel(app) {
             .launchIn(viewModelScope)
 
         // Pointer tuning depends on the PC's screen width: the cursor range is set in degrees per screen width.
-        combine(settings, pcScreen) { s, screen -> s.toPointerTuning(screen?.widthPx ?: AppSettings.ASSUMED_SCREEN_WIDTH_PX) }
+        combine(settings, pcScreen) { s, screen -> s.toPointerTuning(screen?.widthPx?.takeIf { it > 0 } ?: AppSettings.ASSUMED_SCREEN_WIDTH_PX) }
             .onEach { sensors.tuning = it }
             .launchIn(viewModelScope)
 

@@ -32,7 +32,10 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.wandremote.WandViewModel
 import com.example.wandremote.network.ConnectionState
 import com.example.wandremote.sensors.VolumeKeys
@@ -54,8 +57,9 @@ private val SYMBOL_TOUCH_RADIUS = 28.dp
 
 /**
  * A laptop-style touchpad (see [TouchpadGestures] for the gestures). Only the pad follows how the phone is held
- * (portrait or landscape, read from the accelerometer); the app around it never rotates. The phone symbol in the
- * user's top-right corner shows the pad's orientation; tap it to lock the orientation (it lights up).
+ * (portrait or landscape, read from the accelerometer); the app around it never rotates. The phone symbol always sits
+ * in the screen's top-right corner (as seen in portrait) and shows the pad's orientation; tap it to lock the
+ * orientation (it lights up).
  * Every finger on the pad gets a circle under it.
  */
 @Composable
@@ -98,6 +102,13 @@ fun TouchpadScreen(vm: WandViewModel) {
         }
     }
 
+    // Mouse buttons held with the volume keys; released if the screen goes away before the key comes back up.
+    val volumeHeld = remember { mutableSetOf<MouseButton>() }
+    fun releaseVolumeButtons() {
+        volumeHeld.forEach { vm.output.send(Packet.Button(it, false)) }
+        volumeHeld.clear()
+    }
+
     LifecycleResumeEffect(vm) {
         vm.setMode(RemoteMode.POINTER) // e.g. pinch = zoom the app under the cursor, not the PC's 3D viewer
         if (listener.canDetectOrientation()) listener.enable()
@@ -105,26 +116,32 @@ fun TouchpadScreen(vm: WandViewModel) {
             listener.disable()
             gestures.onCancel()
             fingers.clear()
+            releaseVolumeButtons()
         }
     }
 
     // Volume keys click here too, like on the Pointer screen.
     DisposableEffect(isConnected) {
-        if (isConnected) {
-            VolumeKeys.handler = { code, pressed ->
-                val button = if (code == KeyEvent.KEYCODE_VOLUME_UP) MouseButton.RIGHT else MouseButton.LEFT
-                vm.output.send(Packet.Button(button, pressed))
-                if (pressed) vm.haptics.pulse(20)
-            }
+        val uninstall = if (!isConnected) null else VolumeKeys.install { code, pressed ->
+            val button = if (code == KeyEvent.KEYCODE_VOLUME_UP) MouseButton.RIGHT else MouseButton.LEFT
+            vm.output.send(Packet.Button(button, pressed))
+            if (pressed) volumeHeld += button else volumeHeld -= button
+            if (pressed) vm.haptics.pulse(20)
         }
-        onDispose { VolumeKeys.handler = null }
+        onDispose {
+            uninstall?.invoke()
+            releaseVolumeButtons()
+        }
     }
 
-    // Delayed tap clicks and scroll momentum need a clock while they're pending.
-    LaunchedEffect(gestures) {
-        while (true) {
-            if (gestures.needsTicks) gestures.tick(SystemClock.uptimeMillis())
-            delay(8)
+    // Delayed tap clicks and scroll momentum need a clock while they're pending (only while on screen).
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(gestures, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                if (gestures.needsTicks) gestures.tick(SystemClock.uptimeMillis())
+                delay(8)
+            }
         }
     }
 
@@ -150,7 +167,7 @@ fun TouchpadScreen(vm: WandViewModel) {
                                 c.changedToDown() -> {
                                     if (fingers.isEmpty()) {
                                         rotation = target
-                                        val s = symbolCenter(rotation, w, h, SYMBOL_MARGIN.toPx())
+                                        val s = symbolCenter(w, SYMBOL_MARGIN.toPx())
                                         if (hypot(c.position.x - s.x, c.position.y - s.y) <= symbolTouch) {
                                             lockFinger = id
                                             c.consume()
@@ -189,7 +206,7 @@ fun TouchpadScreen(vm: WandViewModel) {
             drawCircle(fingerColor.copy(alpha = 0.55f), FINGER_RADIUS.toPx(), p, style = Stroke(2.dp.toPx()))
         }
         drawPhoneSymbol(
-            center = symbolCenter(rotation, size.width, size.height, SYMBOL_MARGIN.toPx()),
+            center = symbolCenter(size.width, SYMBOL_MARGIN.toPx()),
             rotation = rotation,
             locked = locked,
             on = scheme.primary,
@@ -199,12 +216,8 @@ fun TouchpadScreen(vm: WandViewModel) {
     }
 }
 
-/** The user's top-right corner, in screen coordinates. */
-private fun symbolCenter(rotation: PadRotation, w: Float, h: Float, margin: Float): Offset {
-    val (uw, _) = rotation.userSize(w, h)
-    val (x, y) = rotation.toScreen(uw - margin, margin, w, h)
-    return Offset(x, y)
-}
+/** The screen's top-right corner (as seen in portrait), whatever way the pad is turned. */
+private fun symbolCenter(w: Float, margin: Float): Offset = Offset(w - margin, margin)
 
 /** Faint "+" marks on a square grid, centered on the pad. */
 private fun DrawScope.drawPlusGrid(color: Color) {

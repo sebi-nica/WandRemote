@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.example.wandremote.settings.AppTheme
-import com.example.wandremote.ui.theme.colorScheme
+import com.example.wandremote.ui.theme.shownColorScheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +44,7 @@ fun SettingsScreen(vm: WandViewModel) {
         Text("Pointer tuning is in the Config tab.", style = MaterialTheme.typography.bodyMedium, color = muted)
 
         SectionCard("Appearance") {
-            AppTheme.values().forEach { option ->
+            AppTheme.entries.forEach { option ->
                 ThemeRow(option, selected = option == settings.theme) { vm.updateSettings { copy(theme = option) } }
             }
         }
@@ -67,7 +67,7 @@ fun SettingsScreen(vm: WandViewModel) {
 
 @Composable
 private fun ThemeRow(option: AppTheme, selected: Boolean, onSelect: () -> Unit) {
-    val scheme = option.colorScheme()
+    val scheme = option.shownColorScheme()
     Row(
         Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,

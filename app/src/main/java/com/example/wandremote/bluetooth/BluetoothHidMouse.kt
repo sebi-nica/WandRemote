@@ -215,10 +215,13 @@ class BluetoothHidMouse(context: Context) : PacketSink {
         val dev = host
         if (hid != null && dev != null && hasPermission()) {
             releaseAll()
-            try {
-                hid.disconnect(dev)
-            } catch (e: SecurityException) {
-                // permission revoked meanwhile
+            // On the report executor too, so the release reports go out before the link drops.
+            executor.execute {
+                try {
+                    hid.disconnect(dev)
+                } catch (e: SecurityException) {
+                    // permission revoked meanwhile
+                }
             }
         } else if (_state.value is BluetoothHidState.Connecting && registered) {
             _state.value = BluetoothHidState.Ready
@@ -226,7 +229,7 @@ class BluetoothHidMouse(context: Context) : PacketSink {
     }
 
     /** Releases any held mouse button and keyboard key on the host. */
-    fun releaseAll() {
+    private fun releaseAll() {
         executor.execute {
             if (buttons != 0) {
                 buttons = 0

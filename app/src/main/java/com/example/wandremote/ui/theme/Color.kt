@@ -11,6 +11,7 @@ val IndigoGrey40 = Color(0xFF5B5D72)
 val Teal40 = Color(0xFF1B6B60)
 
 val ConnectedGreen = Color(0xFF3DDC84)
+val ConnectedGreenOnLight = Color(0xFF1E8E3E)
 
 // Light theme (Indigo40 family).
 val LightBackground = Color(0xFFFBF8FF)

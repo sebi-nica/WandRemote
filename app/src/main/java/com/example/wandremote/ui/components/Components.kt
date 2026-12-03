@@ -1,19 +1,6 @@
 package com.example.wandremote.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.wandremote.network.ConnectionState
+import androidx.compose.ui.graphics.luminance
 import com.example.wandremote.ui.theme.ConnectedGreen
+import com.example.wandremote.ui.theme.ConnectedGreenOnLight
 
 @Composable
 fun ConnectionStatusChip(state: ConnectionState, modifier: Modifier = Modifier) {
@@ -70,14 +59,14 @@ fun ConnectionStatusChip(state: ConnectionState, modifier: Modifier = Modifier) 
                     Icons.Default.Bluetooth,
                     contentDescription = null,
                     Modifier.size(16.dp),
-                    tint = if (ok) ConnectedGreen else MaterialTheme.colorScheme.error,
+                    tint = if (ok) connectedGreen() else MaterialTheme.colorScheme.error,
                 )
             } else {
                 Box(
                     Modifier
                         .size(10.dp)
                         .background(
-                            if (connected != null && connected.latencyMs >= 0) ConnectedGreen else MaterialTheme.colorScheme.error,
+                            if (connected != null && connected.latencyMs >= 0) connectedGreen() else MaterialTheme.colorScheme.error,
                             CircleShape,
                         ),
                 )
@@ -124,56 +113,6 @@ fun LabeledSlider(
     }
 }
 
-/**
- * A button that reacts the moment the finger touches down (and again on release), unlike a click which fires on
- * release. Used where timing matters: "hold for laser" and "aim, then tap" captures.
- */
+/** The "connected" green, darker on light themes so it stays visible on a pale chip. */
 @Composable
-fun TouchDownButton(
-    text: String,
-    onDown: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    tonal: Boolean = false,
-    onUp: () -> Unit = {},
-) {
-    val down by rememberUpdatedState(onDown)
-    val up by rememberUpdatedState(onUp)
-    var pressed by remember { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
-    val container = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.12f)
-        pressed -> scheme.tertiary
-        tonal -> scheme.secondaryContainer
-        else -> scheme.primary
-    }
-    val content = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-        pressed -> scheme.onTertiary
-        tonal -> scheme.onSecondaryContainer
-        else -> scheme.onPrimary
-    }
-    Surface(
-        modifier = if (enabled) {
-            modifier.pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    pressed = true
-                    down()
-                    waitForUpOrCancellation()
-                    pressed = false
-                    up()
-                }
-            }
-        } else {
-            modifier
-        },
-        shape = RoundedCornerShape(20.dp),
-        color = container,
-        contentColor = content,
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        }
-    }
-}
+private fun connectedGreen() = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) ConnectedGreenOnLight else ConnectedGreen
